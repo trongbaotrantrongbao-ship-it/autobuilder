@@ -126,6 +126,23 @@ public final class Util {
     }
 
     /** Bấm chuột phải vào block. sneak=true để đặt block lên block có giao diện (rương, bàn...). */
+    /**
+     * Bấm đặt block với hướng nhìn (yaw, pitch) tùy ý rồi trả camera về như cũ: server thấy đúng hướng đó lúc đặt,
+     * nên piston/observer... xoay đúng chiều mà không cần đứng ở chỗ nhìn được theo hướng đó.
+     */
+    public static void useBlockRot(MinecraftClient mc, BlockHitResult hit, float yaw, float pitch) {
+        ClientPlayerEntity p = mc.player;
+        float oy = p.getYaw(), op = p.getPitch();
+        p.setYaw(yaw);
+        p.setPitch(pitch);
+        p.networkHandler.sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(yaw, pitch, p.isOnGround(), p.horizontalCollision));
+        useBlock(mc, hit, false);
+        p.setYaw(oy);
+        p.setPitch(op);
+        // báo lại hướng nhìn thật cho server (nếu không, server giữ hướng ảo cho tới khi bạn xoay camera)
+        p.networkHandler.sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(oy, op, p.isOnGround(), p.horizontalCollision));
+    }
+
     public static void useBlock(MinecraftClient mc, BlockHitResult hit, boolean sneak) {
         ClientPlayerEntity p = mc.player;
         if (sneak) {

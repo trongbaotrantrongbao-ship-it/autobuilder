@@ -389,8 +389,7 @@ public final class Builder {
                 Planner.Plan pl = Planner.solvePlace(mc, eye, Util.pos(p), c.pos(), schem, item, Set.of(), ban);
                 if (pl == null) { continue; }                         // từ chỗ này chưa đặt được (chưa có điểm tựa...) -> thử lại sau khi đặt xong cái khác
                 if (!Util.selectNow(mc, item)) { tried.add(c.pos()); continue; }   // món nằm trong kho, không ở hotbar -> đường chậm
-                Util.silentLook(mc, pl.yaw(), pl.pitch());
-                Util.useBlock(mc, new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), false);
+                Util.useBlockRot(mc, new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), pl.yaw(), pl.pitch());
                 recent.put(c.pos(), tick + Math.max(3, Config.ackTicks));
                 recentKey.put(c.pos(), pl.key());
                 focus = c.pos();
@@ -914,8 +913,12 @@ public final class Builder {
             if (s == Util.Sel.MISSING) { t.phase = Phase.PLAN; return; }
         }
 
+        boolean spoof = t.kind == Kind.PLACE && Planner.isSpoofed(pl);
+
         // quay đầu mượt về hướng điểm bấm, quay XONG và đứng yên rồi mới đặt
-        if (Config.rotateHead) {
+        if (spoof) {
+            // hướng "ảo": gửi hướng riêng lúc bấm, không xoay camera của bạn
+        } else if (Config.rotateHead) {
             float dy = MathHelper.wrapDegrees(pl.yaw() - p.getYaw());
             float dp = pl.pitch() - p.getPitch();
             float step = Config.aimSpeed;
@@ -938,6 +941,7 @@ public final class Builder {
         t.phase = Phase.VERIFY;
         BlockHitResult hit = new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false);
         if (t.kind == Kind.BUCKET) Util.useItem(mc);
+        else if (spoof) Util.useBlockRot(mc, hit, pl.yaw(), pl.pitch());
         else Util.useBlock(mc, hit, false);
     }
 

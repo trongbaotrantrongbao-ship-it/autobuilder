@@ -32,6 +32,7 @@ public final class Config {
     // ---- hành vi
     public static int aimSpeed = 25;          // tốc độ xoay đầu (độ / tick)
     public static int aimSettleTicks = 2;     // đợi đầu đứng yên bao nhiêu tick rồi mới đặt
+    public static boolean freeRotation = true;    // đặt hướng tự do kiểu EasyRedstone (piston/observer... đúng chiều dù đứng đâu)
     public static boolean chatMessages = true;    // thông báo của mod trong chat (tắt được)
     public static boolean actionBar = true;       // dòng trạng thái phía trên thanh hotbar
     public static boolean progressChat = true;    // báo tiến độ trong chat mỗi 10%

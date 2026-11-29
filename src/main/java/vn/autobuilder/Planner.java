@@ -43,6 +43,17 @@ public final class Planner {
 
     private static final double[] G = {0.2, 0.5, 0.8};
 
+    /** Hướng nhìn "ảo" thử khi hướng nhìn thật không cho ra đúng state: 4 hướng ngang + nhìn lên/xuống (kèm 4 yaw). */
+    private static final float[][] SPOOF = {
+            {0, 0}, {90, 0}, {180, 0}, {270, 0},
+            {0, -90}, {0, 90}, {90, -90}, {180, -90}, {270, -90}, {90, 90}, {180, 90}, {270, 90}};
+
+    /** Kế hoạch này dùng hướng nhìn khác hướng thật tới điểm bấm (đặt kiểu EasyRedstone)? */
+    public static boolean isSpoofed(Plan pl) {
+        float[] r = rot(pl.eye(), pl.hit());
+        return Math.abs(MathHelper.wrapDegrees(pl.yaw() - r[0])) > 2.0f || Math.abs(pl.pitch() - r[1]) > 2.0f;
+    }
+
     public static Vec3d eyeAt(BlockPos feet) { return new Vec3d(feet.getX() + 0.5, feet.getY() + 1.62, feet.getZ() + 0.5); }
     public static Vec3d feetAt(BlockPos feet) { return new Vec3d(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5); }
 
@@ -161,35 +172,50 @@ public final class Planner {
                     double dh = eye.distanceTo(hit);
                     if (dh > Config.reach) continue;
 
-                    float[] rot = rot(eye, hit);
-                    p.setYaw(rot[0]);
-                    p.setPitch(rot[1]);
-                    ItemPlacementContext ctx = new ItemPlacementContext(p, Hand.MAIN_HAND, stack,
-                            new BlockHitResult(hit, face, x, false));
-                    if (!ctx.canPlace()) continue;
+                    float[] real = rot(eye, hit);
 
-                    BlockState got = simBlock.getPlacementState(ctx);
-                    if ((got == null || got.getBlock() != wantBlock) && simBlock != wantBlock)
-                        got = wantBlock.getPlacementState(ctx);
+                    // thử hướng nhìn thật trước; không ra đúng state thì thử các hướng "ảo" (kiểu EasyRedstone):
+                    // piston/observer/dispenser... xoay đúng chiều dù đứng ở đâu (vẫn phải thấy thẳng điểm bấm, trong 4 block)
+                    float[] usedRot = null;
+                    double bonus = 0;
+                    int nrot = Config.freeRotation ? 1 + SPOOF.length : 1;
+                    for (int ri = 0; ri < nrot; ri++) {
+                        float[] rr = ri == 0 ? real : SPOOF[ri - 1];
+                        p.setYaw(rr[0]);
+                        p.setPitch(rr[1]);
+                        ItemPlacementContext ctx = new ItemPlacementContext(p, Hand.MAIN_HAND, stack,
+                                new BlockHitResult(hit, face, x, false));
+                        if (!ctx.canPlace()) break;
 
-                    double score = dh;
-                    if (hyp) {
-                        if (got != null && got.getBlock() != wantBlock) continue;
-                        // block cần bám (đuốc, nút...) không được dựa vào giàn giáo: phá giàn là rơi
-                        if (got != null && sws != null && !got.canPlaceAt(sws, target)) continue;
-                    } else {
-                        if (got == null || got.getBlock() != wantBlock) continue;
-                        if (!got.canPlaceAt(w, target)) continue;
-                        if (sws != null && scaffoldCells.contains(x) && !got.canPlaceAt(sws, target)) continue;
-                        List<Property<?>> diff = StateDiff.diffProps(got, want);
-                        if (!diff.isEmpty()) {
-                            if (!StateDiff.softOnly(diff)) continue;
-                            score += 0.5;
+                        BlockState got = simBlock.getPlacementState(ctx);
+                        if ((got == null || got.getBlock() != wantBlock) && simBlock != wantBlock)
+                            got = wantBlock.getPlacementState(ctx);
+
+                        double add = ri == 0 ? 0 : 0.3;
+                        if (hyp) {
+                            if (got != null && got.getBlock() != wantBlock) continue;
+                            // block cần bám (đuốc, nút...) không được dựa vào giàn giáo: phá giàn là rơi
+                            if (got != null && sws != null && !got.canPlaceAt(sws, target)) continue;
+                        } else {
+                            if (got == null || got.getBlock() != wantBlock) continue;
+                            if (!got.canPlaceAt(w, target)) continue;
+                            if (sws != null && scaffoldCells.contains(x) && !got.canPlaceAt(sws, target)) continue;
+                            List<Property<?>> diff = StateDiff.diffProps(got, want);
+                            if (!diff.isEmpty()) {
+                                if (!StateDiff.softOnly(diff)) continue;
+                                add += 0.5;
+                            }
                         }
+                        usedRot = rr;
+                        bonus = add;
+                        break;
                     }
+                    if (usedRot == null) continue;
+
+                    double score = dh + bonus;
                     if (score < bestScore) {
                         bestScore = score;
-                        best = new Plan(eye, x, face, hit, rot[0], rot[1]);
+                        best = new Plan(eye, x, face, hit, usedRot[0], usedRot[1]);
                     }
                 }
             }
