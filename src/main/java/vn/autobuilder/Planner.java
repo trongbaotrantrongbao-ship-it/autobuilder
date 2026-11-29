@@ -92,6 +92,9 @@ public final class Planner {
     /** Các ô giàn giáo hiện có (Builder cập nhật) – block cần bám không được dựa vào giàn giáo vì sẽ rơi khi phá giàn. */
     public static Set<BlockPos> scaffoldCells = Set.of();
 
+    /** Các ô từng bị đặt sai nhiều lần: chỉ dùng hướng nhìn THẬT (không dùng hướng nhìn ảo). Builder cập nhật. */
+    public static Set<BlockPos> realOnly = Set.of();
+
     /** Tìm chỗ đứng. Nếu ap != null và mode != 0: chọn chỗ đứng hợp góc muốn (cân bằng với quãng đường đi). */
     public static Found find(MinecraftClient mc, WorldSchematic sw, Vec3d focus, Solver s, Approach ap) {
         ClientPlayerEntity p = mc.player;
@@ -178,7 +181,9 @@ public final class Planner {
                     // piston/observer/dispenser... xoay đúng chiều dù đứng ở đâu (vẫn phải thấy thẳng điểm bấm, trong 4 block)
                     float[] usedRot = null;
                     double bonus = 0;
-                    int nrot = Config.freeRotation ? 1 + SPOOF.length : 1;
+                    float[] softRot = null;       // phương án "lệch thuộc tính phụ thuộc hàng xóm" – chỉ dùng nếu không có phương án khớp 100%
+                    double softBonus = 0;
+                    int nrot = Config.freeRotation && !realOnly.contains(target) ? 1 + SPOOF.length : 1;
                     for (int ri = 0; ri < nrot; ri++) {
                         float[] rr = ri == 0 ? real : SPOOF[ri - 1];
                         p.setYaw(rr[0]);
@@ -192,6 +197,7 @@ public final class Planner {
                             got = wantBlock.getPlacementState(ctx);
 
                         double add = ri == 0 ? 0 : 0.3;
+                        boolean soft = false;
                         if (hyp) {
                             if (got != null && got.getBlock() != wantBlock) continue;
                             // block cần bám (đuốc, nút...) không được dựa vào giàn giáo: phá giàn là rơi
@@ -202,14 +208,19 @@ public final class Planner {
                             if (sws != null && scaffoldCells.contains(x) && !got.canPlaceAt(sws, target)) continue;
                             List<Property<?>> diff = StateDiff.diffProps(got, want);
                             if (!diff.isEmpty()) {
-                                if (!StateDiff.softOnly(diff)) continue;
-                                add += 0.5;
+                                if (!StateDiff.softOnly(diff, wantBlock)) continue;
+                                soft = true;
                             }
+                        }
+                        if (soft) {
+                            if (softRot == null) { softRot = rr; softBonus = add + 0.5; }
+                            continue;                 // thử tiếp các hướng nhìn khác để tìm phương án khớp 100%
                         }
                         usedRot = rr;
                         bonus = add;
                         break;
                     }
+                    if (usedRot == null && softRot != null) { usedRot = softRot; bonus = softBonus; }
                     if (usedRot == null) continue;
 
                     double score = dh + bonus;

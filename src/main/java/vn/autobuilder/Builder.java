@@ -84,8 +84,22 @@ public final class Builder {
     private final Set<BlockPos> placedPos = new HashSet<>();
     private int workTotal, pendingNow, lastPct;
 
-    // sửa block sai
-    private final Map<BlockPos, Integer> fixTries = new HashMap<>();
+    // sửa block sai (bền bỉ: nhớ cách đã hỏng, đổi cách, thử lại cuối cùng)
+    private final Map<BlockPos, Integer> fixTries = new HashMap<>();      // số lần block do MÌNH đặt ra bị sai
+    private final Map<BlockPos, Integer> digFails = new HashMap<>();      // số lần không đào tới / không đào được block sai
+    private final Map<BlockPos, Integer> digDone = new HashMap<>();       // số lần đào bỏ block sai ở ô này (chống vòng lặp nếu server hoàn lại block)
+    private final Map<BlockPos, String> lastKey = new HashMap<>();        // cách đặt gần nhất của từng ô
+    private final Map<BlockPos, Set<String>> badKeys = new HashMap<>();   // cách đặt đã cho ra block sai/không đặt được -> cấm cho ô này
+    private final Set<BlockPos> strictReal = new HashSet<>();             // ô từng sai >= 2 lần: chỉ đặt bằng hướng nhìn thật, đường chậm
+    private final Set<BlockPos> wrongDig = new HashSet<>();               // block sai đang chờ đào
+    private final Set<BlockPos> giveUp = new LinkedHashSet<>();           // ô bỏ cuộc -> thử lại lần cuối khi xây xong
+    private int reviveRounds;
+    private boolean idleWait, endChecked, waitFinal;
+    private static final int FIX_MAX = 6, DIG_MAX = 4;
+
+    // đầu xoay theo block vừa đặt
+    private Vec3d lookPoint;
+    private int lookUntil;
 
     // chống kẹt
     private boolean wandering;
@@ -123,7 +137,7 @@ public final class Builder {
     private Planner.Found cleanFound;
     private int cleanDeadline;
 
-    public Builder() { Planner.scaffoldCells = scaffolds; }
+    public Builder() { Planner.scaffoldCells = scaffolds; Planner.realOnly = strictReal; }
 
     public boolean isEnabled() { return enabled; }
     public boolean isApproved() { return approved; }
@@ -199,6 +213,8 @@ public final class Builder {
             skippedPos.clear(); recent.clear(); recentKey.clear(); fastFails.clear(); fastBanned.clear(); escaping = false; escapeCount = 0; cleanFinal = false; cleanedForLayer = Integer.MIN_VALUE;
             refYaw = mc.player.getYaw();
             placedPos.clear(); fixTries.clear(); chestTried.clear(); wandering = false; lastPlaced = -1; lastProgress = tick;
+            digFails.clear(); digDone.clear(); lastKey.clear(); badKeys.clear(); strictReal.clear(); wrongDig.clear(); giveUp.clear();
+            reviveRounds = 0; idleWait = false; endChecked = false; waitFinal = false; lookPoint = null; mover.lockYaw = false;
             workTotal = Math.max(1, targets.size()); pendingNow = targets.size(); lastPct = 0;
             Util.chat(mc, "§aBẮT ĐẦU XÂY§r – " + targets.size() + " vị trí, từng tầng từ dưới lên"
                     + (approved ? "." : " (chỉ dùng đồ có sẵn trong kho)."));
@@ -206,6 +222,8 @@ public final class Builder {
             buyer.cancel(mc);
             AutoBuilderMod.CHESTS.cancel(mc);
             wandering = false;
+            lookPoint = null;
+            mover.lockYaw = false;
             mover.stop(mc);
             mc.options.jumpKey.setPressed(false);
             stack.clear();
@@ -255,11 +273,17 @@ public final class Builder {
         if (sw == null) { Util.status(mc, "Chưa nạp schematic Litematica."); return; }
 
         tick++;
+        headStep(mc);
         mover.tick(mc);
         if (--rescanIn <= 0 && scanner.st != Scanner.St.RUNNING) { scanner.startQuick(mc); rescanIn = 200; }
         if (tick % 20 == 0) recoverItems(mc);
         verifyRecent(mc, sw);
         if (tick % 10 == 0) updateProgress(mc, sw);
+
+        if (waitFinal) {                              // đang quét kiểm tra lần cuối trước khi báo hoàn thành
+            if (scanner.st == Scanner.St.RUNNING) { Util.status(mc, "Quét kiểm tra lần cuối..."); return; }
+            waitFinal = false;
+        }
 
         if (wandering) { if (mover.busy()) return; wandering = false; mover.stop(mc); }
         if (escaping) { escapeStep(mc, sw); return; }
@@ -280,11 +304,12 @@ public final class Builder {
             if (t == null) {
                 focus = null;
                 if (cleaningUp) return;               // pickTask vừa yêu cầu dọn giàn giáo giữa các tầng
+                if (idleWait) { idleWait = false; return; }          // còn block đang chờ server xác nhận: chưa kết luận gì
                 if (!scaffolds.isEmpty()) { cleaningUp = true; cleanFinal = true; return; }
-                Util.chat(mc, "§aHoàn thành§r – đã đặt " + placedPos.size() + " block. Bỏ qua " + blacklist.size() + " vị trí không xử lý được." + missingSummary());
-                setEnabled(mc, false);
+                finishOrRevive(mc);                    // thử lại ô bỏ cuộc / quét kiểm tra lần cuối / báo hoàn thành
                 return;
             }
+            endChecked = false;
             stack.push(t);
         }
         runTask(mc, sw, stack.peek());
@@ -343,7 +368,101 @@ public final class Builder {
 
     private boolean fixable(ClientWorld w, BlockPos pos) {
         BlockState s = w.getBlockState(pos);
-        return !s.isAir() && s.getFluidState().isEmpty() && s.getHardness(w, pos) >= 0 && !s.hasBlockEntity();
+        // block có dữ liệu (rương, phễu, dropper...) chỉ đào khi chính mình vừa đặt (còn trống); block lát nước (waterlogged) vẫn sửa được
+        boolean mine = lastKey.containsKey(pos) || placedPos.contains(pos);
+        return !s.isAir() && !(s.getBlock() instanceof net.minecraft.block.FluidBlock) && s.getHardness(w, pos) >= 0
+                && (!s.hasBlockEntity() || mine);
+    }
+
+    private void banKey(BlockPos pos, String key) {
+        if (key == null) return;
+        badKeys.computeIfAbsent(pos, k -> new HashSet<>()).add(key);
+        fastBanned.computeIfAbsent(pos, k -> new HashSet<>()).add(key);
+    }
+
+    /** Ô đã được làm đúng: quên mọi dấu vết sửa chữa. */
+    private void settled(BlockPos pos) {
+        fixTries.remove(pos); digFails.remove(pos); digDone.remove(pos); lastKey.remove(pos); badKeys.remove(pos);
+        strictReal.remove(pos); giveUp.remove(pos); fastFails.remove(pos); fastBanned.remove(pos);
+    }
+
+    private void giveUpPos(MinecraftClient mc, BlockPos pos, String why) {
+        blacklist.add(pos);
+        wrongDig.remove(pos);
+        scaffolds.remove(pos);
+        giveUp.add(pos);
+        String props = "";
+        WorldSchematic sw = SchematicWorldHandler.getSchematicWorld();
+        if (sw != null) {
+            BlockState ws = mc.world.getBlockState(pos), ss = sw.getBlockState(pos);
+            if (ws.getBlock() != ss.getBlock()) props = " – đang là " + ws.getBlock().getName().getString();
+            else {
+                StringBuilder sb = new StringBuilder();
+                for (net.minecraft.state.property.Property<?> pr : StateDiff.diffProps(ws, ss)) sb.append(sb.length() == 0 ? "" : ", ").append(pr.getName());
+                props = " – lệch: " + sb;
+            }
+        }
+        Util.chat(mc, "§cChưa sửa được block sai§r ở " + pos.toShortString() + " (" + sw0Name(pos) + ")" + props + " (" + why + "). Sẽ thử lại lần cuối khi xây xong.");
+    }
+
+    private String sw0Name(BlockPos pos) {
+        WorldSchematic sw = SchematicWorldHandler.getSchematicWorld();
+        return sw == null ? "?" : sw.getBlockState(pos).getBlock().getName().getString();
+    }
+
+    /**
+     * Hết việc: (1) còn ô bỏ cuộc thì thử lại (tối đa 2 vòng, đã dọn giàn giáo, hàng xóm đã đủ nên dễ hơn),
+     * (2) quét kiểm tra lần cuối toàn vùng, nếu lòi ra block sai/thiếu thì làm tiếp, (3) mới báo hoàn thành.
+     * Trả về true nếu chưa kết thúc.
+     */
+    private boolean finishOrRevive(MinecraftClient mc) {
+        if (!giveUp.isEmpty() && reviveRounds < 2) {
+            reviveRounds++;
+            Util.chat(mc, "Thử sửa lại lần cuối " + giveUp.size() + " vị trí còn dang dở (vòng " + reviveRounds + ").");
+            for (BlockPos q : new ArrayList<>(giveUp)) {
+                blacklist.remove(q); deferred.remove(q); targetFails.remove(q);
+                settled(q);
+            }
+            giveUp.clear();
+            endChecked = false;
+            scanner.startQuick(mc);                 // lấy lại danh sách vị trí còn thiếu
+            waitFinal = true;
+            return true;
+        }
+        if (!endChecked) {
+            endChecked = true;
+            scanner.startQuick(mc);
+            waitFinal = true;
+            return true;
+        }
+        StringBuilder left = new StringBuilder();
+        int k = 0;
+        for (BlockPos q : giveUp) {
+            if (k++ < 5) left.append(k > 1 ? ", " : "").append(q.toShortString());
+        }
+        Util.chat(mc, "§aHoàn thành§r – đã đặt " + placedPos.size() + " block. Bỏ qua " + blacklist.size() + " vị trí không xử lý được."
+                + (k > 0 ? "\n§eCòn lỗi tại: " + left + (k > 5 ? " ..." : "") + " (xem viền đỏ / tự sửa tay)" : "") + missingSummary());
+        setEnabled(mc, false);
+        return false;
+    }
+
+
+    // ------------------------------------------------------------------ đầu xoay theo block vừa đặt
+
+    /** Từ giờ đầu xoay mượt về phía block vừa đặt (giữ vài tick sau lần đặt cuối). */
+    private void faceBlock(BlockPos pos) {
+        if (!Config.rotateHead || !Config.headFollow) return;
+        lookPoint = Vec3d.ofCenter(pos);
+        lookUntil = tick + 14;
+    }
+
+    /** Mỗi tick: xoay camera về block vừa đặt; trong lúc đó Mover đi bằng phím ngang/lùi, không giật đầu. */
+    private void headStep(MinecraftClient mc) {
+        if (lookPoint != null && (tick > lookUntil || !Config.rotateHead || !Config.headFollow)) lookPoint = null;
+        mover.lockYaw = lookPoint != null;
+        if (lookPoint == null) return;
+        float[] r = Planner.rot(mc.player.getEyePos(), lookPoint);
+        Util.turnTo(mc, r[0], r[1], Math.max(Config.aimSpeed, 45));
     }
 
     // ------------------------------------------------------------------ đặt nhanh (kiểu Easy Place)
@@ -363,7 +482,7 @@ public final class Builder {
         double lim = Config.reach + 0.9;
         List<Cand> near = new ArrayList<>();
         for (Cand c : cands) {
-            if (recent.containsKey(c.pos()) || fastFails.getOrDefault(c.pos(), 0) >= 2) continue;
+            if (recent.containsKey(c.pos()) || fastFails.getOrDefault(c.pos(), 0) >= 2 || strictReal.contains(c.pos())) continue;
             if (Vec3d.ofCenter(c.pos()).squaredDistanceTo(eye) <= lim * lim) near.add(c);
         }
         if (near.isEmpty()) return 0;
@@ -392,6 +511,9 @@ public final class Builder {
                 Util.useBlockRot(mc, new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), pl.yaw(), pl.pitch());
                 recent.put(c.pos(), tick + Math.max(3, Config.ackTicks));
                 recentKey.put(c.pos(), pl.key());
+                lastKey.put(c.pos(), pl.key());
+                faceBlock(c.pos());
+                endChecked = false;
                 focus = c.pos();
                 placed++;
                 progress = true;
@@ -410,10 +532,11 @@ public final class Builder {
             it.remove();
             String key = recentKey.remove(pos);
             StateDiff.Act a = StateDiff.diff(mc.world.getBlockState(pos), sw.getBlockState(pos));
-            if (a == StateDiff.Act.DONE || a == StateDiff.Act.SKIP || a == StateDiff.Act.ADJUST || a == StateDiff.Act.WATERLOG
+            if (a == StateDiff.Act.DONE) { settled(pos); placedPos.add(pos); continue; }
+            if (a == StateDiff.Act.SKIP || a == StateDiff.Act.ADJUST || a == StateDiff.Act.WATERLOG
                     || a == StateDiff.Act.PLACE_SLAB) { fastFails.remove(pos); placedPos.add(pos); continue; }
             fastFails.merge(pos, 1, Integer::sum);
-            if (key != null) fastBanned.computeIfAbsent(pos, k -> new HashSet<>()).add(key);
+            banKey(pos, key);          // cách đặt này không ra đúng -> nhớ, không dùng lại cho ô này (kể cả đường chậm)
         }
     }
 
@@ -454,6 +577,7 @@ public final class Builder {
     private void escapeStep(MinecraftClient mc, WorldSchematic sw) {
         ClientPlayerEntity p = mc.player;
         ClientWorld w = mc.world;
+        lookPoint = null;
         if (escape == null || escIdx >= escape.size() || tick > escDeadline) { finishEscape(mc); return; }
         Nav.RStep s = escape.get(escIdx);
         focus = s.pos;
@@ -531,7 +655,9 @@ public final class Builder {
             Integer layer = null;
             List<Cand> cands = new ArrayList<>();
             boolean hadDeferred = false;
-            int fixCount = 0;
+            int fixCount = 0, fixMax = 0;
+            boolean waiting = false;
+            idleWait = false;
 
             for (BlockPos pos : targets) {
                 if (blacklist.contains(pos)) continue;
@@ -540,10 +666,27 @@ public final class Builder {
                 StateDiff.Act act = StateDiff.diff(w.getBlockState(pos), schem);
                 if (act == StateDiff.Act.DONE || act == StateDiff.Act.SKIP) continue;
                 if (act == StateDiff.Act.BLOCKED) {
-                    if (!Config.fixWrong || !fixable(w, pos) || fixTries.getOrDefault(pos, 0) >= 2) { blacklist.add(pos); continue; }
+                    if (recent.containsKey(pos)) {          // vừa đặt, đang chờ server cập nhật -> chưa kết luận là sai
+                        if (layer == null) layer = pos.getY();
+                        waiting = true;
+                        continue;
+                    }
+                    if (!Config.fixWrong || !fixable(w, pos)) { blacklist.add(pos); continue; }
                     if (layer == null) layer = pos.getY();
-                    fixTries.merge(pos, 1, Integer::sum);
+                    if (!wrongDig.contains(pos)) {
+                        String k = lastKey.remove(pos);      // block này do MÌNH đặt mà vẫn sai -> cách đó hỏng
+                        if (k != null) {
+                            banKey(pos, k);
+                            int n = fixTries.merge(pos, 1, Integer::sum);
+                            if (n >= 2) strictReal.add(pos); // lần sau: hướng nhìn thật + đường chậm
+                            if (n >= FIX_MAX) { giveUpPos(mc, pos, "đã sửa " + n + " lần vẫn sai"); continue; }
+                        }
+                        if (digFails.getOrDefault(pos, 0) >= DIG_MAX) { giveUpPos(mc, pos, "không đào tới được"); continue; }
+                        if (digDone.getOrDefault(pos, 0) >= 8) { giveUpPos(mc, pos, "đào bỏ nhiều lần nhưng block sai cứ quay lại"); continue; }
+                        wrongDig.add(pos);
+                    }
                     scaffolds.add(pos);              // dọn như giàn giáo: đào bỏ block sai, sau đó vòng xây sẽ đặt lại đúng
+                    fixMax = Math.max(fixMax, fixTries.getOrDefault(pos, 0));
                     fixCount++;
                     continue;
                 }
@@ -565,7 +708,9 @@ public final class Builder {
             }
 
             if (fixCount > 0) {
-                Util.chat(mc, "Có §c" + fixCount + "§r block sai ở tầng Y=" + layer + " – đào bỏ rồi đặt lại đúng.");
+                endChecked = false;
+                Util.chat(mc, "Có §c" + fixCount + "§r block sai ở tầng Y=" + layer + " – đào bỏ rồi đặt lại đúng"
+                        + (fixMax > 0 ? " (đã sửa " + fixMax + " lần, đổi cách đặt)." : "."));
                 cleaningUp = true;
                 cleanFinal = false;
                 return null;
@@ -584,7 +729,7 @@ public final class Builder {
             layerLeft = cands.size() + (hadDeferred ? countDeferred(layer) : 0);
 
             if (cands.isEmpty()) {
-                if (!hadDeferred) return null;
+                if (!hadDeferred) { idleWait = waiting; return null; }
                 deferred.clear();             // vòng thử lại các block lỗi của tầng này
                 layerRound++;
                 continue;
@@ -604,7 +749,10 @@ public final class Builder {
         Task t = new Task();
         t.pos = best;
         t.want = schem;
-        t.ap = new Planner.Approach(Config.approachMode, refYaw, rng.nextDouble() * Math.PI * 2);
+        Set<String> bk = badKeys.get(best);
+        if (bk != null) t.banned.addAll(bk);          // cách đã làm ra block sai ở ô này thì không dùng lại
+        int ft = fixTries.getOrDefault(best, 0);
+        t.ap = new Planner.Approach(ft >= 3 ? 6 : Config.approachMode, refYaw, rng.nextDouble() * Math.PI * 2);   // sai nhiều lần: đổi hẳn góc đứng
         switch (chosen.act()) {
             case PLACE -> {
                 ItemStack pick = schem.getPickStack(sw, best, false);
@@ -742,12 +890,20 @@ public final class Builder {
             if (t.scaffold) scaffolds.add(t.pos);
             else {
                 targetFails.remove(t.pos); deferred.remove(t.pos); badSpots.clear(); escapeCount = 0;
-                if (t.kind == Kind.PLACE) placedPos.add(t.pos);
+                if (t.kind == Kind.PLACE) {
+                    placedPos.add(t.pos);
+                    if (t.last != null) {                 // chờ server cập nhật rồi kiểm tra lại trạng thái thật của block
+                        recent.put(t.pos, tick + Math.max(3, Config.ackTicks));
+                        recentKey.put(t.pos, t.last.key());
+                    }
+                    faceBlock(t.pos);
+                }
             }
             nextActionTick = tick + (t.kind == Kind.CLICK ? Config.adjustDelayTicks : Config.delayTicks);
         } else {
             if (t.scaffold) badSpots.add(t.pos);
-            else blacklist.add(t.pos);
+            else if (Config.fixWrong && fixable(mc.world, t.pos)) { /* có block khác chiếm ô: vòng sau coi là block sai và đào bỏ */ }
+            else { blacklist.add(t.pos); giveUp.add(t.pos); }
         }
     }
 
@@ -764,6 +920,7 @@ public final class Builder {
         stack.clear();
         if (n >= Math.max(1, Config.layerRetries)) {
             blacklist.add(t.pos);
+            giveUp.add(t.pos);             // cuối cùng sẽ thử lại một lần nữa
             deferred.remove(t.pos);
             Util.chat(mc, "§eBỏ qua " + t.pos.toShortString() + " (" + t.want.getBlock().getName().getString() + "): " + why);
         } else {
@@ -917,8 +1074,9 @@ public final class Builder {
 
         // quay đầu mượt về hướng điểm bấm, quay XONG và đứng yên rồi mới đặt
         if (spoof) {
-            // hướng "ảo": gửi hướng riêng lúc bấm, không xoay camera của bạn
+            // hướng "ảo": gửi hướng riêng lúc bấm; camera quay về block ngay sau khi đặt (faceBlock)
         } else if (Config.rotateHead) {
+            lookPoint = null;                                  // đang tự canh hướng đặt, không để "đầu theo block" tranh quyền
             float dy = MathHelper.wrapDegrees(pl.yaw() - p.getYaw());
             float dp = pl.pitch() - p.getPitch();
             float step = Config.aimSpeed;
@@ -937,11 +1095,12 @@ public final class Builder {
 
         t.before = mc.world.getBlockState(t.pos);
         t.last = pl;
+        if (t.kind == Kind.PLACE && !t.scaffold) lastKey.put(t.pos, pl.key());
         t.deadline = tick + Config.ackTicks;
         t.phase = Phase.VERIFY;
         BlockHitResult hit = new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false);
         if (t.kind == Kind.BUCKET) Util.useItem(mc);
-        else if (spoof) Util.useBlockRot(mc, hit, pl.yaw(), pl.pitch());
+        else if (spoof) { Util.useBlockRot(mc, hit, pl.yaw(), pl.pitch()); faceBlock(t.pos); }
         else Util.useBlock(mc, hit, false);
     }
 
@@ -977,6 +1136,7 @@ public final class Builder {
         if (Math.abs(p.getX() - (cell.getX() + 0.5)) > 0.35 || Math.abs(p.getZ() - (cell.getZ() + 0.5)) > 0.35) {
             Util.status(mc, "Đứng giữa cột để dựng...");
         }
+        lookPoint = null;
         Util.look(mc, p.getYaw(), 90f);
         if (p.isOnGround()) {
             mover.holdJump(mc, true);
@@ -1124,17 +1284,40 @@ public final class Builder {
 
     // ------------------------------------------------------------------ dọn giàn giáo
 
+    private int cleanDigStart = -1, cleanNull;
+
+    /** Bỏ 1 ô khỏi danh sách đào (không đào tới được / quá lâu). Nếu là block sai thì ghi 1 lần thất bại để không lặp mãi. */
+    private void digFail(BlockPos pos) {
+        scaffolds.remove(pos);
+        if (wrongDig.remove(pos)) digFails.merge(pos, 1, Integer::sum);
+        cleanTarget = null;
+        cleanDigStart = -1;
+        cleanNull = 0;
+        mover.stop(MinecraftClient.getInstance());
+    }
+
     private void cleanupStep(MinecraftClient mc) {
         ClientWorld w = mc.world;
         ClientPlayerEntity p = mc.player;
+        WorldSchematic sw0 = SchematicWorldHandler.getSchematicWorld();
+        lookPoint = null;                                   // đang dọn/đào: tự canh hướng nhìn
+        for (BlockPos q : wrongDig) if (w.getBlockState(q).isReplaceable()) digDone.merge(q, 1, Integer::sum);
         scaffolds.removeIf(sp -> w.getBlockState(sp).isReplaceable());
+        if (sw0 != null) {
+            // block sai đã tự đúng (server vừa cập nhật) -> khỏi đào
+            scaffolds.removeIf(q -> wrongDig.contains(q)
+                    && StateDiff.diff(w.getBlockState(q), sw0.getBlockState(q)) != StateDiff.Act.BLOCKED);
+        }
+        wrongDig.removeIf(q -> !scaffolds.contains(q));
         if (scaffolds.isEmpty()) {
             cleaningUp = false;
+            cleanTarget = null;
+            cleanDigStart = -1;
             mover.stop(mc);
             mc.interactionManager.cancelBlockBreaking();
             if (!cleanFinal) return;                 // dọn giữa các tầng: xong thì xây tiếp
-            Util.chat(mc, "§aHoàn thành§r và đã dọn giàn giáo – đã đặt " + placedPos.size() + " block. Bỏ qua " + blacklist.size() + " vị trí không xử lý được." + missingSummary());
-            setEnabled(mc, false);
+            cleanFinal = false;
+            finishOrRevive(mc);                      // hết giàn giáo: thử lại ô bỏ cuộc / quét kiểm tra lần cuối / báo hoàn thành
             return;
         }
 
@@ -1142,11 +1325,11 @@ public final class Builder {
         BlockPos below = p.getBlockPos().down();
         if (p.isOnGround() && scaffolds.contains(below)) {
             mover.stop(mc);
+            focus = below;
+            if (!Util.turnTo(mc, p.getYaw(), 90f, Math.max(Config.aimSpeed, 35))) return;
             Util.bestTool(mc, w.getBlockState(below));
-            Util.look(mc, p.getYaw(), 90f);
             mc.interactionManager.updateBlockBreakingProgress(below, Direction.UP);
             p.swingHand(Hand.MAIN_HAND);
-            focus = below;
             return;
         }
 
@@ -1158,25 +1341,31 @@ public final class Builder {
             Planner.Found f = Planner.find(mc, sw, Vec3d.ofCenter(hiF), (eye, feet) -> Planner.solveClick(mc, eye, feet, hiF, null, Set.of()));
             if (f == null) {
                 if (startEscape(mc, sw)) return;       // có thể đang kẹt: tự thoát rồi dọn tiếp
-                Util.chat(mc, "§eKhông dọn được giàn giáo ở " + hi.toShortString());
-                scaffolds.remove(hi);
+                Util.chat(mc, "§eKhông " + (wrongDig.contains(hi) ? "đào tới được block sai" : "dọn được giàn giáo") + " ở " + hi.toShortString());
+                digFail(hi);
                 return;
             }
             cleanTarget = hi;
             cleanFound = f;
             cleanDeadline = tick + 300;
+            cleanDigStart = -1;
             if (!f.path().isEmpty()) mover.follow(f.path());
             return;
         }
         focus = cleanTarget;
-        if (tick > cleanDeadline) { scaffolds.remove(cleanTarget); cleanTarget = null; mover.stop(mc); return; }
+        if (tick > cleanDeadline) { digFail(cleanTarget); return; }
         if (mover.busy()) return;
-        if (mover.failed()) { mover.stop(mc); scaffolds.remove(cleanTarget); cleanTarget = null; return; }
+        if (mover.failed()) { mover.stop(mc); digFail(cleanTarget); return; }
 
         Planner.Plan pl = Planner.solveClick(mc, p.getEyePos(), Util.pos(p), cleanTarget, null, Set.of());
-        if (pl == null) { cleanTarget = null; return; }       // chọn lại
+        if (pl == null) {                                      // từ chỗ này không thấy được: chọn lại, nhưng không lặp mãi
+            if (++cleanNull > 30) digFail(cleanTarget); else cleanTarget = null;
+            return;
+        }
+        cleanNull = 0;
+        if (cleanDigStart < 0) { cleanDigStart = tick; cleanDeadline = tick + 400; }   // tới nơi: cho thêm thời gian đào (block cứng)
+        if (!Util.turnTo(mc, pl.yaw(), pl.pitch(), Math.max(Config.aimSpeed, 35))) return;   // xoay đầu về block cần đào rồi mới đào
         Util.bestTool(mc, w.getBlockState(cleanTarget));
-        Util.look(mc, pl.yaw(), pl.pitch());
         mc.interactionManager.updateBlockBreakingProgress(cleanTarget, pl.face());
         p.swingHand(Hand.MAIN_HAND);
     }

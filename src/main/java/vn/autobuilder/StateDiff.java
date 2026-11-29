@@ -27,7 +27,11 @@ public final class StateDiff {
     /** Thuộc tính do hệ thống/redstone quyết định, không cần khớp khi đặt. */
     private static final Set<String> IGNORED = Set.of(
             "waterlogged", "powered", "lit", "distance", "persistent",
-            "triggered", "power", "stage", "enabled", "bites", "age");
+            "triggered", "power", "stage", "enabled", "bites", "age",
+            // do redstone / môi trường / hàng xóm quyết định, không phải do cách đặt
+            "locked", "extended", "short", "snowy", "occupied", "moisture", "inverted", "bottom",
+            "has_record", "has_book", "eye", "disarmed", "tilt", "signal_fire", "sculk_sensor_phase",
+            "bloom", "shrieking", "can_summon", "dusted", "crafting", "ominous", "berries");
 
     /** Thuộc tính chỉnh được bằng chuột phải. */
     private static final Set<String> ADJUSTABLE = Set.of("delay", "mode", "note", "open");
@@ -51,9 +55,27 @@ public final class StateDiff {
 
     private static final Set<String> SOFT = Set.of("shape", "north", "south", "east", "west", "up", "down", "hinge", "in_wall", "attached");
 
-    /** Chỉ lệch các thuộc tính phụ thuộc hàng xóm (hình dạng cầu thang, kết nối hàng rào...) -> vẫn coi là đúng. */
-    public static boolean softOnly(List<Property<?>> d) {
-        for (Property<?> p : d) if (!SOFT.contains(p.getName())) return false;
+    /** Dây leo / địa y / sculk vein...: các mặt north..down là do cách đặt chọn, KHÔNG phải do hàng xóm. */
+    private static boolean faceAttached(Block b) {
+        String id = net.minecraft.registry.Registries.BLOCK.getId(b).getPath();
+        return id.contains("vine") || id.contains("lichen") || id.contains("sculk_vein") || id.contains("resin_clump");
+    }
+
+    /** Thuộc tính này do hàng xóm tự cập nhật (hình dạng cầu thang, kết nối hàng rào/dây đá đỏ, kiểu rương đôi...)? */
+    public static boolean isSoft(Property<?> p, Block b) {
+        String n = p.getName();
+        if (n.equals("type")) return b instanceof ChestBlock;     // rương đơn/đôi do rương bên cạnh quyết định
+        if (!SOFT.contains(n)) return false;
+        if (faceAttached(b) && !n.equals("shape")) return false;
+        return true;
+    }
+
+    /**
+     * Chỉ lệch các thuộc tính phụ thuộc hàng xóm -> vẫn coi là đúng (game tự cập nhật khi hàng xóm được đặt xong).
+     * Trước đây các lệch này bị coi là "block sai" -> đào đi đặt lại vô ích rồi bỏ cuộc sau 2 lần.
+     */
+    public static boolean softOnly(List<Property<?>> d, Block b) {
+        for (Property<?> p : d) if (!isSoft(p, b)) return false;
         return true;
     }
 
@@ -74,7 +96,7 @@ public final class StateDiff {
                 return Act.PLACE_SLAB;
             }
             List<Property<?>> d = diffProps(world, schem);
-            if (d.isEmpty()) {
+            if (d.isEmpty() || softOnly(d, schem.getBlock())) {
                 if (schem.contains(Properties.WATERLOGGED) && schem.get(Properties.WATERLOGGED)
                         && world.contains(Properties.WATERLOGGED) && !world.get(Properties.WATERLOGGED)) {
                     return Act.WATERLOG;

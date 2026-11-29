@@ -12,7 +12,10 @@ public final class Mover {
     private List<BlockPos> path;
     private int idx;
     private boolean arrived, failed;
-    private boolean pressedFwd, pressedJump;
+    private boolean pressedFwd, pressedBack, pressedLeft, pressedRight, pressedJump;
+
+    /** true = KHÔNG tự xoay đầu: đi tới điểm bằng phím tiến/lùi/trái/phải theo hướng đầu hiện tại (đầu đang nhìn block vừa đặt). */
+    public boolean lockYaw;
     private int stuckTicks;
     private double lastX, lastZ;
 
@@ -43,6 +46,9 @@ public final class Mover {
     private void releaseKeys(MinecraftClient mc) {
         if (mc.options == null) return;
         if (pressedFwd) { mc.options.forwardKey.setPressed(false); pressedFwd = false; }
+        if (pressedBack) { mc.options.backKey.setPressed(false); pressedBack = false; }
+        if (pressedLeft) { mc.options.leftKey.setPressed(false); pressedLeft = false; }
+        if (pressedRight) { mc.options.rightKey.setPressed(false); pressedRight = false; }
         if (pressedJump) { mc.options.jumpKey.setPressed(false); pressedJump = false; }
     }
 
@@ -72,11 +78,22 @@ public final class Mover {
 
         float want = (float) (MathHelper.atan2(dz, dx) * 57.2957795 - 90.0);
         float diff = MathHelper.wrapDegrees(want - p.getYaw());
-        p.setYaw(p.getYaw() + MathHelper.clamp(diff, -40f, 40f));
-
-        boolean fwd = Math.abs(diff) < 60 && !(last && hd < 0.45);
+        boolean fwd, back = false, left = false, right = false;
+        if (lockYaw) {
+            // đầu đang bận nhìn block vừa đặt -> đi ngang/lùi theo hướng đầu, không giật đầu về phía đường đi
+            double rad = Math.toRadians(diff);
+            double f = Math.cos(rad), sd = Math.sin(rad);
+            fwd = f > 0.38; back = f < -0.38; right = sd > 0.38; left = sd < -0.38;
+            if (last && hd < 0.45) { fwd = back = left = right = false; }
+        } else {
+            p.setYaw(p.getYaw() + MathHelper.clamp(diff, -40f, 40f));
+            fwd = Math.abs(diff) < 60 && !(last && hd < 0.45);
+        }
         boolean jump = p.isOnGround() && (wp.getY() > p.getBlockPos().getY() || p.horizontalCollision);
         mc.options.forwardKey.setPressed(fwd); pressedFwd = fwd;
+        mc.options.backKey.setPressed(back);   pressedBack = back;
+        mc.options.leftKey.setPressed(left);   pressedLeft = left;
+        mc.options.rightKey.setPressed(right); pressedRight = right;
         mc.options.jumpKey.setPressed(jump);   pressedJump = jump;
     }
 }

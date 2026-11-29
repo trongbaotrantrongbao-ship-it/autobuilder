@@ -207,6 +207,7 @@ public class MenuScreen extends Screen {
         toggle(c, x, y, w, "Thông báo của mod trong chat", Config.chatMessages, v -> Config.chatMessages = v); y += 20;
         toggle(c, x, y, w, "Dòng trạng thái trên hotbar", Config.actionBar, v -> Config.actionBar = v); y += 20;
         toggle(c, x, y, w, "Báo tiến độ trong chat mỗi 10%", Config.progressChat, v -> Config.progressChat = v); y += 20;
+        toggle(c, x, y, w, "Đầu xoay theo block vừa đặt", Config.headFollow, v -> Config.headFollow = v); y += 20;
         toggle(c, x, y, w, "Đặt hướng tự do (piston/observer... như EasyRedstone)", Config.freeRotation, v -> Config.freeRotation = v); y += 20;
         toggle(c, x, y, w, "Sửa block sai: đào bỏ rồi đặt lại", Config.fixWrong, v -> Config.fixWrong = v); y += 20;
         toggle(c, x, y, w, "Viền đỏ quanh block sai", Config.showWrong, v -> Config.showWrong = v); y += 20;

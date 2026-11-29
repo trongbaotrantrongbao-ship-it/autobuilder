@@ -117,6 +117,18 @@ public final class Util {
         }
     }
 
+    /** Xoay camera mượt về (yaw, pitch), tối đa step độ mỗi tick. true = đã khớp (lệch < 1.5°). */
+    public static boolean turnTo(MinecraftClient mc, float yaw, float pitch, float step) {
+        ClientPlayerEntity p = mc.player;
+        if (!Config.rotateHead) { look(mc, yaw, pitch); return true; }
+        float dy = MathHelper.wrapDegrees(yaw - p.getYaw());
+        float dp = pitch - p.getPitch();
+        if (Math.abs(dy) <= 1.5f && Math.abs(dp) <= 1.5f) { look(mc, yaw, pitch); return true; }
+        look(mc, p.getYaw() + MathHelper.clamp(dy, -step, step),
+                MathHelper.clamp(p.getPitch() + MathHelper.clamp(dp, -step, step), -90f, 90f));
+        return false;
+    }
+
     public static void lookAt(MinecraftClient mc, Vec3d target) {
         Vec3d d = target.subtract(mc.player.getEyePos());
         double flat = Math.sqrt(d.x * d.x + d.z * d.z);
