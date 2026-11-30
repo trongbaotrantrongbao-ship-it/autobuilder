@@ -535,6 +535,7 @@ public final class Builder {
         long t0 = System.nanoTime();
         float[] cam = {Spoofer.sentYaw, Spoofer.sentPitch};   // hướng nhìn server đang thấy
         Set<BlockPos> tried = new HashSet<>();
+        Vec3d steer = null;
 
         // A) đặt NGAY các block ra đúng state với hướng server đang thấy: không cần gói nào thêm
         boolean progress = true;
@@ -549,6 +550,12 @@ public final class Builder {
                 Planner.Plan pl = Planner.solvePlace(mc, eye, Util.pos(p), c.pos(), schem, item, Set.of(),
                         fastBanned.getOrDefault(c.pos(), Set.of()), cam);
                 if (pl == null) continue;
+                // chỉ đặt khi ĐẦU đang thật sự nhìn vào điểm tựa (lệch tối đa 7°) – không đặt "ngoài tầm nhìn" / trên không trung
+                float[] rr = Planner.rot(eye, pl.hit());
+                if (Math.abs(MathHelper.wrapDegrees(rr[0] - cam[0])) > 7f || Math.abs(rr[1] - cam[1]) > 7f) {
+                    if (steer == null && !Planner.isSpoofed(pl)) steer = pl.hit();
+                    continue;
+                }
                 if (!Util.selectNow(mc, item)) { tried.add(c.pos()); continue; }
                 Util.useBlockAs(mc, new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), cam[0], cam[1]);
                 noteFast(c.pos(), pl);
@@ -557,26 +564,21 @@ public final class Builder {
             }
         }
 
-        // B) còn lại cần hướng nhìn khác (piston, observer...): gắn hướng ảo vào gói di chuyển kế tiếp, bấm đặt ngay sau gói đó
-        if (placed == 0) {
-            float[] rot = null;
-            int queued = 0;
+        // chưa có block nào nằm trong hướng nhìn: xoay đầu mượt về điểm tựa của block kế tiếp (như người chơi ngắm rồi đặt)
+        if (placed == 0 && steer == null) {
             for (Cand c : near) {
-                if (queued >= max || System.nanoTime() - t0 > 9_000_000L) break;
                 if (tried.contains(c.pos()) || recent.containsKey(c.pos())) continue;
                 BlockState schem = fastItemCheck(mc, sw, c);
                 if (schem == null) continue;
                 Item item = itemOf(sw, c.pos(), schem);
-                if (Util.count(p, item) <= 0 || !hotbarHas(p, item)) continue;
                 Planner.Plan pl = Planner.solvePlace(mc, eye, Util.pos(p), c.pos(), schem, item, Set.of(),
-                        fastBanned.getOrDefault(c.pos(), Set.of()), rot);
-                if (pl == null) continue;
-                if (rot == null) { rot = new float[]{pl.yaw(), pl.pitch()}; Spoofer.arm(rot[0], rot[1]); }
-                Spoofer.add(new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), item);
-                noteFast(c.pos(), pl);
-                queued++;
+                        fastBanned.getOrDefault(c.pos(), Set.of()), null);
+                if (pl != null && !Planner.isSpoofed(pl)) { steer = pl.hit(); break; }
             }
-            placed += queued;
+        }
+        if (placed == 0 && steer != null && Config.rotateHead) {
+            lookPoint = steer;
+            lookUntil = tick + 6;
         }
         return placed;
     }
@@ -1163,12 +1165,12 @@ public final class Builder {
         if (spoof && Spoofer.busy()) return;                    // chờ lần đặt ảo trước đi hết
 
         // quay đầu mượt về hướng điểm bấm, quay XONG và đứng yên rồi mới đặt
-        if (spoof) {
-            // hướng "ảo": gửi hướng riêng lúc bấm; camera quay về block ngay sau khi đặt (faceBlock)
-        } else if (Config.rotateHead) {
+        if (Config.rotateHead) {
             lookPoint = null;                                  // đang tự canh hướng đặt, không để "đầu theo block" tranh quyền
-            float dy = MathHelper.wrapDegrees(pl.yaw() - p.getYaw());
-            float dp = pl.pitch() - p.getPitch();
+            // luôn nhìn vào ĐIỂM TỰA (điểm bấm) trước khi đặt, kể cả khi hướng đặt gửi cho server là hướng ảo
+            float[] tr = spoof ? Planner.rot(p.getEyePos(), pl.hit()) : new float[]{pl.yaw(), pl.pitch()};
+            float dy = MathHelper.wrapDegrees(tr[0] - p.getYaw());
+            float dp = tr[1] - p.getPitch();
             float step = Config.aimSpeed;
             if (Math.abs(dy) > 1.0f || Math.abs(dp) > 1.0f) {
                 Util.look(mc, p.getYaw() + MathHelper.clamp(dy, -step, step),
@@ -1176,7 +1178,7 @@ public final class Builder {
                 t.aimSettle = 0;
                 return;
             }
-            Util.look(mc, pl.yaw(), pl.pitch());              // khớp chính xác hướng nhìn
+            Util.look(mc, tr[0], tr[1]);                      // khớp chính xác hướng nhìn
             if (t.aimSettle++ < Config.aimSettleTicks) return; // giữ yên vài tick cho server nhận hướng
         } else {
             Util.look(mc, pl.yaw(), pl.pitch());
