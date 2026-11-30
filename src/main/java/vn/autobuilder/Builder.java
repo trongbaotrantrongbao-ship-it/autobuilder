@@ -138,7 +138,7 @@ public final class Builder {
     private Planner.Found cleanFound;
     private int cleanDeadline;
 
-    public Builder() { Planner.scaffoldCells = scaffolds; Planner.realOnly = strictReal; Planner.placedSupport = placedPos; }
+    public Builder() { Planner.scaffoldCells = scaffolds; Planner.realOnly = strictReal; Planner.placedSupport = placedPos; Planner.unconfirmed = recent.keySet(); }
 
     public boolean isEnabled() { return enabled; }
     public boolean isApproved() { return approved; }
@@ -479,11 +479,13 @@ public final class Builder {
     // ------------------------------------------------------------------ đầu xoay theo block vừa đặt
 
     /** Từ giờ đầu xoay mượt về phía block vừa đặt (giữ vài tick sau lần đặt cuối). */
-    private void faceBlock(BlockPos pos) {
+    private void faceBlock(BlockPos pos) { faceBlock(Vec3d.ofCenter(pos)); }
+
+    private void faceBlock(Vec3d point) {
         if (!Config.rotateHead || !Config.headFollow) return;
         if (lookPoint != null && lookStamp == tick) return;       // 1 tick đặt nhiều block: chỉ nhìn block đầu tiên, tránh quay qua quay lại
         lookStamp = tick;
-        lookPoint = Vec3d.ofCenter(pos);
+        lookPoint = point;
         lookUntil = tick + 8;
     }
 
@@ -607,7 +609,7 @@ public final class Builder {
         recent.put(pos, tick + Math.max(3, Config.ackTicks) + 2);
         recentKey.put(pos, pl.key());
         lastKey.put(pos, pl.key());
-        faceBlock(pos);
+        faceBlock(pl.hit());                       // đầu nhìn đúng điểm vừa bấm (mặt điểm tựa)
         endChecked = false;
         focus = pos;
     }

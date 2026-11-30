@@ -137,6 +137,8 @@ public final class Planner {
 
     /** Các block do mod đã đặt: ưu tiên dựa vào chúng làm điểm tựa (thay vì block đất có sẵn). Builder cập nhật. */
     public static Set<BlockPos> placedSupport = Set.of();
+    /** Block mod vừa đặt nhưng server chưa xác nhận: không được dùng làm điểm tựa. */
+    public static Set<BlockPos> unconfirmed = Set.of();
 
     public static Plan solvePlace(MinecraftClient mc, Vec3d eye, Vec3d feet, BlockPos target, BlockState want,
                                   Item item, Set<BlockPos> extra, Set<String> banned) {
@@ -163,6 +165,7 @@ public final class Planner {
                 BlockPos x = target.offset(d);
                 boolean hyp = extra.contains(x);
                 BlockState xs = w.getBlockState(x);
+                if (!hyp && unconfirmed.contains(x)) continue;      // block vừa đặt mà server chưa xác nhận: chưa phải điểm tựa thật (có thể là block ma)
                 if (!hyp && (xs.isReplaceable() || xs.getCollisionShape(w, x).isEmpty() || isInteractive(xs))) continue;
                 Direction face = d.getOpposite();
                 if (banned.contains(key(x, face))) continue;
