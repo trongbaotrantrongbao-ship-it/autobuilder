@@ -56,7 +56,6 @@ public final class Config {
     public static boolean autoBuy = true;     // tự mua đồ thiếu qua /ah (sau khi đã đồng ý báo giá)
     public static double reach = 4.0;          // tối đa 4 block (không đặt xa hơn)
     public static int swapHotbarSlot = 8;
-    public static boolean previewSpin = true;
 
     // ---- /ah
     public static double maxPricePerListing = 5_000_000;

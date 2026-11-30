@@ -191,6 +191,18 @@ public final class Builder {
         return null;
     }
 
+    /** Xây luôn: dùng đồ trong kho/rương; thiếu thì tự mua qua /ah (nếu bật), không cần báo giá hay đồng ý. */
+    public String startBuild(MinecraftClient mc) {
+        if (enabled) return null;
+        if (SchematicWorldHandler.getSchematicWorld() == null) return "Chưa nạp schematic trong Litematica.";
+        if (scanner.st != Scanner.St.DONE) { requestScan(mc); return "Đang quét block ảo, hãy bấm lại sau vài giây."; }
+        approved = Config.autoBuy;
+        budgetCap = Config.autoBuy ? 1e15 : 0;
+        spentAtStart = buyer.spent;
+        setEnabled(mc, true);
+        return null;
+    }
+
     /** Xây ngay bằng đồ có sẵn trong kho: không báo giá, không mua. Món nào thiếu thì bỏ qua vị trí cần nó. */
     public String startWithInventory(MinecraftClient mc) {
         if (enabled) return null;

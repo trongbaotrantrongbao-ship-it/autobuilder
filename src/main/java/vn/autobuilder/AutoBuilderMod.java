@@ -16,7 +16,6 @@ public class AutoBuilderMod implements ClientModInitializer {
 
     public static final Builder BUILDER = new Builder();
     public static final ChestManager CHESTS = new ChestManager();
-    public static final Preview3D PREVIEW = new Preview3D();
 
     private static KeyBinding toggleKey;
     private static KeyBinding menuKey;
@@ -67,7 +66,7 @@ public class AutoBuilderMod implements ClientModInitializer {
     }
 
     private static void toggleOn(MinecraftClient mc) {
-        String err = BUILDER.tryStart(mc, false);
+        String err = BUILDER.startBuild(mc);
         if (err != null) Util.chat(mc, "§e" + err);
     }
 }

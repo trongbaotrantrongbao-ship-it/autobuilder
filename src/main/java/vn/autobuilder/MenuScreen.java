@@ -29,7 +29,7 @@ public class MenuScreen extends Screen {
     private static final int RED       = 0xFFFF5C5C;
     private static final int AMBER     = 0xFFFFB84D;
 
-    private static final String[] TABS = {"Điều khiển", "Tốc độ", "Kho rương", "Tùy chọn", "Phạm vi", "Công trình 3D", "Báo giá"};
+    private static final String[] TABS = {"Điều khiển", "Tốc độ", "Kho rương", "Tùy chọn", "Phạm vi", "Vật liệu"};
 
     private static final class Hit {
         int x, y, w, h;
@@ -41,10 +41,9 @@ public class MenuScreen extends Screen {
 
     private final List<Hit> hits = new ArrayList<>();
     private Hit active;
-    private boolean dragCanvas;
     private int tab = 0;
     private int quoteScroll = 0;
-    private int frame = 0, lastVersion = -1, lastCut = -1;
+    
     private int cutRel = 100000;
     private String toast = "";
     private int toastTicks = 0;
@@ -103,7 +102,7 @@ public class MenuScreen extends Screen {
             boolean sel = tab == i;
             Hit h = hit(px + 5, ty, sbw - 10, 19);
             final int idx = i;
-            h.click = () -> { tab = idx; if (idx == 5) lastVersion = -1; };
+            h.click = () -> { tab = idx; quoteScroll = 0; };
             boolean hov = h.in(mx, my);
             c.fill(h.x, h.y, h.x + h.w, h.y + h.h, sel ? ACCENT : (hov ? PANEL_HI : PANEL));
             if (sel) c.fill(h.x, h.y, h.x + 2, h.y + h.h, 0xFFFFFFFF);
@@ -117,8 +116,7 @@ public class MenuScreen extends Screen {
             case 2 -> tabChests(c, cx, cy, cw, ch);
             case 3 -> tabOptions(c, cx, cy, cw, ch);
             case 4 -> tabRange(c, cx, cy, cw, ch);
-            case 5 -> tabPreview(c, cx, cy, cw, ch);
-            default -> tabQuote(c, cx, cy, cw, ch);
+            default -> tabMaterials(c, cx, cy, cw, ch);
         }
 
         if (toastTicks > 0) {
@@ -138,13 +136,8 @@ public class MenuScreen extends Screen {
         if (on) {
             button(c, x, y, w, 22, "DỪNG XÂY", RED, true, () -> b.setEnabled(mc, false));
         } else {
-            int bw2 = (w - 8) / 2;
-            button(c, x, y, bw2, 22, "Xây (đã báo giá)", GREEN, true, () -> {
-                String err = b.tryStart(mc, false);
-                if (err != null) toast(err); else close();
-            });
-            button(c, x + bw2 + 8, y, bw2, 22, "Xây bằng đồ có sẵn", ACCENT, true, () -> {
-                String err = b.startWithInventory(mc);
+            button(c, x, y, w, 22, "BẮT ĐẦU XÂY", GREEN, true, () -> {
+                String err = b.startBuild(mc);
                 if (err != null) toast(err); else close();
             });
         }
@@ -170,7 +163,7 @@ public class MenuScreen extends Screen {
         if (b.hasLayer()) { line(c, x, y, "Đang xây tầng Y=" + b.layerY() + "  (còn " + b.layerLeft() + " block trong tầng)", GREEN); y += 12; }
         if (b.isEnabled() || b.placed() > 0) { line(c, x, y, "Tiến độ: " + b.percent() + "%   ·   đã đặt " + b.placed() + " block", GREEN); y += 12; }
         line(c, x, y, "Còn lại: " + b.remaining() + " vị trí   Bỏ qua: " + b.skipped(), TEXT); y += 12;
-        line(c, x, y, "Đã chi: " + Util.money(b.spentSinceStart()) + (b.isApproved() ? " / ngân sách " + Util.money(b.budgetCap()) : ""), MUTED);
+        line(c, x, y, "Đã chi: " + Util.money(b.spentSinceStart()), MUTED);
     }
 
     // ----------------------------------------------------------------- tab Kho rương
@@ -301,149 +294,35 @@ public class MenuScreen extends Screen {
             line(c, x, y, "Có " + b.scanner.snap.total + " block ảo, " + b.scanner.found.size() + " cần xây", MUTED);
     }
 
-    // ----------------------------------------------------------------- tab 2
-    private final Preview3D pv = AutoBuilderMod.PREVIEW;
-
-    private void tabPreview(DrawContext c, int x, int y, int w, int h) {
+    // ----------------------------------------------------------------- tab Vật liệu
+    private void tabMaterials(DrawContext c, int x, int y, int w, int h) {
         Builder b = AutoBuilderMod.BUILDER;
         MinecraftClient mc = MinecraftClient.getInstance();
-        Snapshot s = b.scanner.snap;
-
-        int side = 118;
-        int canvas = Math.max(80, Math.min(h - 4, w - side - 8));
-        int cell = canvas >= 170 ? 2 : 1;
-        int res = canvas / cell;
-        canvas = res * cell;
-
-        // khung nền
-        c.fill(x - 1, y - 1, x + canvas + 1, y + canvas + 1, BORDER);
-        c.fillGradient(x, y, x + canvas, y + canvas, 0xFF0C1018, 0xFF1A2232);
-
-        Hit ch = hit(x, y, canvas, canvas);
-        ch.canvas = true;
-
-        // dựng lại ảnh khi cần
-        frame++;
-        boolean spin = Config.previewSpin && !dragCanvas && s != null;
-        if (spin && frame % 2 == 0) { pv.yaw += 0.03f; pv.dirty = true; }
-        if (b.scanner.version != lastVersion || cutRel != lastCut) { pv.dirty = true; lastVersion = b.scanner.version; lastCut = cutRel; }
-        if (pv.dirty || pv.n != res) pv.render(s, res, cutRel);
-
-        for (int i = 0; i < pv.spanN; i++) {
-            int rowY = y + pv.spanRow[i] * cell;
-            c.fill(x + pv.spanX0[i] * cell, rowY, x + pv.spanX1[i] * cell, rowY + cell, 0xFF000000 | pv.spanCol[i]);
+        if (b.scanner.st == Scanner.St.RUNNING) { line(c, x, y, "Đang quét " + (int) (b.scanner.progress() * 100) + "%...", AMBER); return; }
+        java.util.List<Map.Entry<Item, Integer>> req = new java.util.ArrayList<>(b.scanner.required.entrySet());
+        if (req.isEmpty()) { line(c, x, y, "Chưa có dữ liệu – nạp schematic rồi bấm quét ở tab Phạm vi.", MUTED); return; }
+        req.sort(java.util.Comparator.comparing(e -> Util.englishName(e.getKey())));
+        int missingTypes = 0, missingTotal = 0;
+        for (Map.Entry<Item, Integer> e : req) {
+            int have = Util.count(mc.player, e.getKey()) + (Config.useChests ? AutoBuilderMod.CHESTS.total(mc, e.getKey()) : 0);
+            int need = e.getValue() - have;
+            if (need > 0) { missingTypes++; missingTotal += need; }
         }
-
-        if (s == null || s.n == 0) {
-            String t = b.scanner.st == Scanner.St.RUNNING ? "Đang quét..." : "Chưa có dữ liệu";
-            c.drawCenteredTextWithShadow(textRenderer, t, x + canvas / 2, y + canvas / 2 - 8, MUTED);
-            String t2 = "Nạp schematic trong Litematica rồi bấm Quét lại";
-            if (textRenderer.getWidth(t2) < canvas) c.drawCenteredTextWithShadow(textRenderer, t2, x + canvas / 2, y + canvas / 2 + 4, MUTED);
-        }
-
-        // cột điều khiển
-        int sx = x + canvas + 8, sw = w - canvas - 8, sy = y;
-        if (sw < 60) return;
-        line(c, sx, sy, "Kéo chuột: xoay", MUTED); sy += 11;
-        line(c, sx, sy, "Lăn chuột: zoom", MUTED); sy += 14;
-        toggle(c, sx, sy, sw, "Tự xoay", Config.previewSpin, v -> Config.previewSpin = v); sy += 20;
-
-        int maxY = s == null ? 1 : Math.max(1, s.sy);
-        int shown = Math.min(cutRel + 1, maxY);
-        slider(c, sx, sy, sw, "Cắt tầng", 0, maxY, shown, shown + "/" + maxY, v -> { cutRel = (int) Math.round(v) - 1; if (cutRel < 0) cutRel = 0; if (v >= maxY) cutRel = 100000; });
-        sy += 26;
-        button(c, sx, sy, sw, 16, "Quét lại", ACCENT, true, () -> { b.requestScan(mc); toast("Đang quét..."); }); sy += 22;
-        if (s != null) {
-            line(c, sx, sy, "Kích thước:", MUTED); sy += 10;
-            line(c, sx, sy, s.sx + " x " + s.sy + " x " + s.sz, TEXT); sy += 12;
-            line(c, sx, sy, s.total + " block", TEXT); sy += 11;
-            if (s.truncated) line(c, sx, sy, "(xem trước đã giản lược)", AMBER);
-        }
-    }
-
-    // ----------------------------------------------------------------- tab 3
-    private void tabQuote(DrawContext c, int x, int y, int w, int h) {
-        Builder b = AutoBuilderMod.BUILDER;
-        MinecraftClient mc = MinecraftClient.getInstance();
-        Quoter q = b.quoter;
-
-        int bw = (w - 16) / 3;
-        boolean running = q.st == Quoter.St.RUNNING || b.scanner.st == Scanner.St.RUNNING;
-        button(c, x, y, bw, 20, running ? "Đang kiểm tra..." : "Kiểm tra giá", ACCENT, !running && !b.isEnabled(), () -> {
-            quoteScroll = 0;
-            b.requestQuote(mc);
-        });
-        boolean canGo = q.st == Quoter.St.DONE && !b.isEnabled();
-        button(c, x + bw + 8, y, bw, 20, "Đồng ý & xây", GREEN, canGo, () -> {
-            String err = b.tryStart(mc, true);
-            if (err != null) toast(err); else close();
-        });
-        button(c, x + 2 * (bw + 8), y, bw, 20, "Bỏ qua mua", AMBER, !b.isEnabled() && !running, () -> {
-            String err = b.startWithInventory(mc);
-            if (err != null) toast(err); else close();
-        });
-        y += 26;
-        slider(c, x, y, w, "Tốc độ xem /ah (độ trễ mỗi bước)", 0, 40, Config.ahDelayTicks,
-                Config.ahDelayTicks + " tick  (" + String.format("%.2f", Config.ahDelayTicks * 0.05) + "s)",
-                v -> Config.ahDelayTicks = (int) Math.round(v));
-        y += 26;
-
-        if (q.st == Quoter.St.IDLE) {
-            line(c, x, y, "Mod sẽ đếm tất cả vật phẩm cần cho công trình,", MUTED); y += 11;
-            line(c, x, y, "trừ đồ bạn đang có, rồi tra giá từng món ở /ah.", MUTED); y += 11;
-            line(c, x, y, "Sau khi bạn bấm Đồng ý, mod tự mua khi xây.", MUTED); y += 11;
-            line(c, x, y, "\"Bỏ qua mua\": xây ngay bằng đồ có sẵn trong kho.", MUTED);
-            return;
-        }
-        if (q.st == Quoter.St.RUNNING) {
-            line(c, x, y, "Đang tra: " + q.currentName() + "  (" + q.progressDone() + "/" + q.progressTotal() + ")", AMBER); y += 12;
-        }
-
-        // bảng
-        int rowH = 12;
-        int footer = 30;
-        int listH = Math.max(rowH, h - (y - (h > 0 ? 0 : 0)) );
-        int top = y;
-        int visible = Math.max(1, (h - 52 - 12 - footer) / rowH);
-        c.fill(x, top, x + w, top + 12, PANEL_HI);
-        c.drawTextWithShadow(textRenderer, "Vật phẩm", x + 4, top + 2, MUTED);
-        String c1 = "Cần", c2 = "Giá";
-        c.drawTextWithShadow(textRenderer, c1, x + w - 110, top + 2, MUTED);
-        c.drawTextWithShadow(textRenderer, c2, x + w - 4 - textRenderer.getWidth(c2), top + 2, MUTED);
-        top += 13;
-
-        int n = q.lines.size();
+        line(c, x, y, "Cần " + req.size() + " loại vật liệu · thiếu " + missingTypes + " loại (" + missingTotal + " cái)", missingTypes == 0 ? GREEN : AMBER);
+        y += 14;
+        int rowH = 12, visible = Math.max(1, (h - 20) / rowH), n = req.size();
         quoteScroll = Math.max(0, Math.min(quoteScroll, Math.max(0, n - visible)));
         for (int i = 0; i < visible && i + quoteScroll < n; i++) {
-            Quoter.Line l = q.lines.get(i + quoteScroll);
-            int ry = top + i * rowH;
-            if (i % 2 == 0) c.fill(x, ry, x + w, ry + rowH, 0x22FFFFFF);
-            String nm = Util.englishName(l.item());
-            int maxw = w - 130;
-            while (textRenderer.getWidth(nm) > maxw && nm.length() > 3) nm = nm.substring(0, nm.length() - 1);
-            c.drawTextWithShadow(textRenderer, nm, x + 4, ry + 2, l.enough() ? TEXT : RED);
-            c.drawTextWithShadow(textRenderer, "x" + l.needed(), x + w - 110, ry + 2, MUTED);
-            String pr = l.enough() ? Util.money(l.cost()) : (l.available() == 0 ? "hết hàng" : "thiếu hàng");
-            c.drawTextWithShadow(textRenderer, pr, x + w - 4 - textRenderer.getWidth(pr), ry + 2, l.enough() ? AMBER : RED);
+            Map.Entry<Item, Integer> e = req.get(i + quoteScroll);
+            int have = Util.count(mc.player, e.getKey()) + (Config.useChests ? AutoBuilderMod.CHESTS.total(mc, e.getKey()) : 0);
+            int need = e.getValue();
+            int miss = Math.max(0, need - have);
+            String name = Util.englishName(e.getKey());
+            String right = "cần " + need + " · có " + have + (miss > 0 ? " · thiếu " + miss : " ✓");
+            int rw = textRenderer.getWidth(right);
+            c.drawTextWithShadow(textRenderer, textRenderer.trimToWidth(name, Math.max(20, w - rw - 12)), x + 2, y + i * rowH, TEXT);
+            c.drawTextWithShadow(textRenderer, right, x + w - rw - 4, y + i * rowH, miss > 0 ? AMBER : GREEN);
         }
-        if (n > visible) {
-            int bx = x + w - 3, bh = visible * rowH;
-            c.fill(bx, top, bx + 2, top + bh, BORDER);
-            int th = Math.max(8, bh * visible / n);
-            int ty = top + (bh - th) * quoteScroll / Math.max(1, n - visible);
-            c.fill(bx, ty, bx + 2, ty + th, ACCENT);
-        }
-
-        // tổng
-        int fy = top + visible * rowH + 4;
-        c.fill(x, fy, x + w, fy + 1, BORDER);
-        fy += 4;
-        String tot = "TỔNG: " + Util.money(q.total) + "  (" + q.totalItems + " món cần mua)";
-        c.drawTextWithShadow(textRenderer, tot, x + 2, fy, q.st == Quoter.St.DONE ? GREEN : MUTED);
-        if (q.st == Quoter.St.DONE && !q.allEnough)
-            c.drawTextWithShadow(textRenderer, "Có món không đủ hàng ở /ah", x + 2, fy + 11, RED);
-        else if (q.st == Quoter.St.DONE && q.lines.isEmpty())
-            c.drawTextWithShadow(textRenderer, "Bạn đã đủ đồ – không cần mua gì", x + 2, fy + 11, GREEN);
     }
 
     // ================================================================= widget
@@ -516,7 +395,6 @@ public class MenuScreen extends Screen {
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (!h.in(click.x(), click.y())) continue;
-            if (h.canvas) { dragCanvas = true; return true; }
             if (h.drag != null) { active = h; h.drag.accept((click.x() - h.x) / (double) h.w); return true; }
             if (h.click != null) { h.click.run(); return true; }
         }
@@ -526,26 +404,18 @@ public class MenuScreen extends Screen {
     @Override
     public boolean mouseDragged(Click click, double dx, double dy) {
         if (active != null) { active.drag.accept((click.x() - active.x) / (double) active.w); return true; }
-        if (dragCanvas) {
-            pv.yaw += (float) dx * 0.02f;
-            pv.pitch = Math.max(0.05f, Math.min(1.5f, pv.pitch + (float) dy * 0.02f));
-            pv.dirty = true;
-            return true;
-        }
         return super.mouseDragged(click, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(Click click) {
         active = null;
-        dragCanvas = false;
         return super.mouseReleased(click);
     }
 
     @Override
     public boolean mouseScrolled(double mx, double my, double h, double v) {
-        if (tab == 5) { pv.zoom = (float) Math.max(0.4, Math.min(4.0, pv.zoom * (v > 0 ? 1.1 : 0.9))); pv.dirty = true; return true; }
-        if (tab == 6) { quoteScroll -= (int) Math.signum(v) * 2; return true; }
+        if (tab == 5) { quoteScroll -= (int) Math.signum(v) * 2; return true; }
         return super.mouseScrolled(mx, my, h, v);
     }
 
