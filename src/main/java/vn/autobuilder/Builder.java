@@ -274,6 +274,7 @@ public final class Builder {
         if (sw == null) { Util.status(mc, "Chưa nạp schematic Litematica."); return; }
 
         tick++;
+        detectSetback(mc);
         headStep(mc);
         mover.tick(mc);
         if (--rescanIn <= 0 && scanner.st != Scanner.St.RUNNING) { scanner.startQuick(mc); rescanIn = 200; }
@@ -294,7 +295,7 @@ public final class Builder {
 
         // vừa đi vừa đặt: mỗi tick đặt mọi block trong tầm với, kể cả khi đang di chuyển tới chỗ khác
         Task curTask = stack.peek();
-        if (Config.fastMode && tick >= nextBurstTick && (curTask == null || curTask.phase == Phase.MOVE || curTask.phase == Phase.PLAN)) {
+        if (Config.fastMode && tick >= nextBurstTick && tick >= burstPauseUntil && (curTask == null || curTask.phase == Phase.MOVE || curTask.phase == Phase.PLAN)) {
             int n = fastBurst(mc, sw);
             if (n > 0) { nextBurstTick = tick + Config.fastDelayTicks; if (curTask == null) return; }
             if (cleaningUp || escaping) { stack.clear(); return; }
@@ -448,6 +449,29 @@ public final class Builder {
     }
 
 
+    // ------------------------------------------------------------------ chống bị server kéo lại
+
+    private Vec3d sbPos = Vec3d.ZERO;
+    private int burstPauseUntil, sbCount;
+
+    /** Vị trí nhảy bất thường giữa 2 tick (server kéo lại) -> dừng đặt ít tick, giảm tốc, đi/lập kế hoạch lại. */
+    private void detectSetback(MinecraftClient mc) {
+        Vec3d now = Util.pos(mc.player);
+        double d = now.distanceTo(sbPos);
+        Vec3d v = mc.player.getVelocity();
+        if (sbPos != Vec3d.ZERO && d > 1.0 && d > 3 * Math.max(0.3, v.length())) {
+            rejectScore += 4;
+            burstPauseUntil = tick + 12;
+            mover.stop(mc);
+            stack.clear();
+            recent.clear(); recentKey.clear();
+            Spoofer.cancel();
+            if (++sbCount <= 3 || sbCount % 10 == 0)
+                Util.chat(mc, "Server vừa kéo bạn lại – mod tự giảm tốc độ đặt (" + sbCount + " lần).");
+        }
+        sbPos = now;
+    }
+
     // ------------------------------------------------------------------ đầu xoay theo block vừa đặt
 
     /** Từ giờ đầu xoay mượt về phía block vừa đặt (giữ vài tick sau lần đặt cuối). */
@@ -492,6 +516,10 @@ public final class Builder {
         for (Cand c : cands) {
             if (recent.containsKey(c.pos()) || fastFails.getOrDefault(c.pos(), 0) >= 2 || strictReal.contains(c.pos())) continue;
             if (Vec3d.ofCenter(c.pos()).squaredDistanceTo(eye) <= lim * lim) near.add(c);
+        }
+        if (mover.busy()) {          // đang đi: không đặt block vào đường đi (tự chặn mình -> nhảy liên tục, giật)
+            List<BlockPos> ahead = mover.ahead(6);
+            near.removeIf(c -> { for (BlockPos a : ahead) if (c.pos().equals(a) || c.pos().equals(a.up()) || c.pos().equals(a.down())) return true; return false; });
         }
         if (near.isEmpty()) return 0;
         near.sort(this::order);

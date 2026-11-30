@@ -28,6 +28,8 @@ public final class Spoofer {
     /** Đang chờ gói di chuyển mang hướng ảo đi (chưa đặt được thêm). */
     public static boolean busy() { return armed || !queue.isEmpty(); }
 
+    public static void cancel() { armed = false; sent = false; queue.clear(); }
+
     /** Đặt hướng ảo cho gói di chuyển của tick kế tiếp. */
     public static void arm(float y, float p) {
         yaw = y; pitch = p;

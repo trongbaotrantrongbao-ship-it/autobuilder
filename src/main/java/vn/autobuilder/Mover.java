@@ -31,6 +31,12 @@ public final class Mover {
         stuckTicks = 0;
     }
 
+    /** Các ô sắp đi qua (n điểm tiếp theo) – không đặt block vào đây kẻo tự chặn đường rồi nhảy/giật. */
+    public java.util.List<BlockPos> ahead(int n) {
+        if (path == null || arrived || failed) return java.util.List.of();
+        return path.subList(Math.max(0, idx - 1), Math.min(path.size(), idx + n));
+    }
+
     public void stop(MinecraftClient mc) {
         path = null;
         arrived = failed = false;

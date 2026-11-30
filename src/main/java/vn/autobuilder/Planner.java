@@ -323,7 +323,7 @@ public final class Planner {
     }
 
     private static boolean hitsPlayer(ClientWorld w, BlockPos target, BlockState want, Vec3d feet) {
-        Box pb = new Box(feet.x - 0.3, feet.y, feet.z - 0.3, feet.x + 0.3, feet.y + 1.8, feet.z + 0.3);
+        Box pb = new Box(feet.x - 0.55, feet.y - 0.05, feet.z - 0.55, feet.x + 0.55, feet.y + 2.0, feet.z + 0.55);   // chừa biên: server thấy vị trí trễ 1 tick, tránh block đè lên người -> bị đẩy/kéo lại
         for (Box b : want.getCollisionShape(w, target).getBoundingBoxes()) {
             if (b.offset(target).intersects(pb)) return true;
         }
