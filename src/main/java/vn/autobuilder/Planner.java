@@ -135,8 +135,17 @@ public final class Planner {
 
     // ------------------------------------------------------------------ đặt block
 
+    /** Các block do mod đã đặt: ưu tiên dựa vào chúng làm điểm tựa (thay vì block đất có sẵn). Builder cập nhật. */
+    public static Set<BlockPos> placedSupport = Set.of();
+
     public static Plan solvePlace(MinecraftClient mc, Vec3d eye, Vec3d feet, BlockPos target, BlockState want,
                                   Item item, Set<BlockPos> extra, Set<String> banned) {
+        return solvePlace(mc, eye, feet, target, want, item, extra, banned, null);
+    }
+
+    /** forced != null: chỉ thử đúng hướng nhìn {yaw, pitch} này (hướng server đang thấy / hướng ảo đã gắn vào gói di chuyển). */
+    public static Plan solvePlace(MinecraftClient mc, Vec3d eye, Vec3d feet, BlockPos target, BlockState want,
+                                  Item item, Set<BlockPos> extra, Set<String> banned, float[] forced) {
         ClientWorld w = mc.world;
         ClientPlayerEntity p = mc.player;
         if (hitsPlayer(w, target, want, feet)) return null;
@@ -183,9 +192,9 @@ public final class Planner {
                     double bonus = 0;
                     float[] softRot = null;       // phương án "lệch thuộc tính phụ thuộc hàng xóm" – chỉ dùng nếu không có phương án khớp 100%
                     double softBonus = 0;
-                    int nrot = Config.freeRotation && !realOnly.contains(target) ? 1 + SPOOF.length : 1;
+                    int nrot = forced != null ? 1 : Config.freeRotation && !realOnly.contains(target) ? 1 + SPOOF.length : 1;
                     for (int ri = 0; ri < nrot; ri++) {
-                        float[] rr = ri == 0 ? real : SPOOF[ri - 1];
+                        float[] rr = forced != null ? forced : ri == 0 ? real : SPOOF[ri - 1];
                         p.setYaw(rr[0]);
                         p.setPitch(rr[1]);
                         ItemPlacementContext ctx = new ItemPlacementContext(p, Hand.MAIN_HAND, stack,
@@ -196,7 +205,7 @@ public final class Planner {
                         if ((got == null || got.getBlock() != wantBlock) && simBlock != wantBlock)
                             got = wantBlock.getPlacementState(ctx);
 
-                        double add = ri == 0 ? 0 : 0.3;
+                        double add = ri == 0 || forced != null ? 0 : 0.3;
                         boolean soft = false;
                         if (hyp) {
                             if (got != null && got.getBlock() != wantBlock) continue;
@@ -224,6 +233,10 @@ public final class Planner {
                     if (usedRot == null) continue;
 
                     double score = dh + bonus;
+                    if (!hyp) {   // dựa vào block vừa đặt / block của công trình, hạn chế bấm xuống đất có sẵn
+                        if (placedSupport.contains(x)) score -= 0.7;
+                        else if (sws != null && sws.getBlockState(x).isAir()) score += 0.9;
+                    }
                     if (score < bestScore) {
                         bestScore = score;
                         best = new Plan(eye, x, face, hit, usedRot[0], usedRot[1]);

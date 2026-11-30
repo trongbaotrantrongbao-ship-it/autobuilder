@@ -137,7 +137,7 @@ public final class Builder {
     private Planner.Found cleanFound;
     private int cleanDeadline;
 
-    public Builder() { Planner.scaffoldCells = scaffolds; Planner.realOnly = strictReal; }
+    public Builder() { Planner.scaffoldCells = scaffolds; Planner.realOnly = strictReal; Planner.placedSupport = placedPos; }
 
     public boolean isEnabled() { return enabled; }
     public boolean isApproved() { return approved; }
@@ -488,38 +488,85 @@ public final class Builder {
         if (near.isEmpty()) return 0;
         near.sort(this::order);
 
+        if (Spoofer.busy()) return 0;                 // đang chờ gói di chuyển mang hướng ảo đi (không gửi gói thừa)
+
         int placed = 0, max = Math.max(1, Config.placePerTick);
         long t0 = System.nanoTime();
-        boolean progress = true;
+        float[] cam = {Spoofer.sentYaw, Spoofer.sentPitch};   // hướng nhìn server đang thấy
         Set<BlockPos> tried = new HashSet<>();
+
+        // A) đặt NGAY các block ra đúng state với hướng server đang thấy: không cần gói nào thêm
+        boolean progress = true;
         while (progress && placed < max && System.nanoTime() - t0 < 5_000_000L) {
             progress = false;
             for (Cand c : near) {
                 if (placed >= max || System.nanoTime() - t0 > 5_000_000L) break;
                 if (tried.contains(c.pos()) || recent.containsKey(c.pos())) continue;
-                if (c.act() != StateDiff.Act.PLACE) continue;
-                BlockState schem = sw.getBlockState(c.pos());
-                if (!StateDiff.diff(mc.world.getBlockState(c.pos()), schem).equals(StateDiff.Act.PLACE)) continue;
-                ItemStack pk = schem.getPickStack(sw, c.pos(), false);
-                Item item = pk.isEmpty() ? schem.getBlock().asItem() : pk.getItem();
-                if (item == Items.AIR || Util.count(p, item) <= 0) continue;
-
-                Set<String> ban = fastBanned.getOrDefault(c.pos(), Set.of());
-                Planner.Plan pl = Planner.solvePlace(mc, eye, Util.pos(p), c.pos(), schem, item, Set.of(), ban);
-                if (pl == null) { continue; }                         // từ chỗ này chưa đặt được (chưa có điểm tựa...) -> thử lại sau khi đặt xong cái khác
-                if (!Util.selectNow(mc, item)) { tried.add(c.pos()); continue; }   // món nằm trong kho, không ở hotbar -> đường chậm
-                Util.useBlockRot(mc, new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), pl.yaw(), pl.pitch());
-                recent.put(c.pos(), tick + Math.max(3, Config.ackTicks));
-                recentKey.put(c.pos(), pl.key());
-                lastKey.put(c.pos(), pl.key());
-                faceBlock(c.pos());
-                endChecked = false;
-                focus = c.pos();
+                BlockState schem = fastItemCheck(mc, sw, c);
+                if (schem == null) continue;
+                Item item = itemOf(sw, c.pos(), schem);
+                Planner.Plan pl = Planner.solvePlace(mc, eye, Util.pos(p), c.pos(), schem, item, Set.of(),
+                        fastBanned.getOrDefault(c.pos(), Set.of()), cam);
+                if (pl == null) continue;
+                if (!Util.selectNow(mc, item)) { tried.add(c.pos()); continue; }
+                Util.useBlockAs(mc, new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), cam[0], cam[1]);
+                noteFast(c.pos(), pl);
                 placed++;
                 progress = true;
             }
         }
+
+        // B) còn lại cần hướng nhìn khác (piston, observer...): gắn hướng ảo vào gói di chuyển kế tiếp, bấm đặt ngay sau gói đó
+        if (placed == 0) {
+            float[] rot = null;
+            int queued = 0;
+            for (Cand c : near) {
+                if (queued >= max || System.nanoTime() - t0 > 5_000_000L) break;
+                if (tried.contains(c.pos()) || recent.containsKey(c.pos())) continue;
+                BlockState schem = fastItemCheck(mc, sw, c);
+                if (schem == null) continue;
+                Item item = itemOf(sw, c.pos(), schem);
+                if (Util.count(p, item) <= 0 || !hotbarHas(p, item)) continue;
+                Planner.Plan pl = Planner.solvePlace(mc, eye, Util.pos(p), c.pos(), schem, item, Set.of(),
+                        fastBanned.getOrDefault(c.pos(), Set.of()), rot);
+                if (pl == null) continue;
+                if (rot == null) { rot = new float[]{pl.yaw(), pl.pitch()}; Spoofer.arm(rot[0], rot[1]); }
+                Spoofer.add(new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), item);
+                noteFast(c.pos(), pl);
+                queued++;
+            }
+            placed += queued;
+        }
         return placed;
+    }
+
+    /** Kiểm tra nhanh 1 ứng viên đặt nhanh: còn cần đặt và còn đồ. Trả về state ảo hoặc null. */
+    private BlockState fastItemCheck(MinecraftClient mc, WorldSchematic sw, Cand c) {
+        if (c.act() != StateDiff.Act.PLACE) return null;
+        BlockState schem = sw.getBlockState(c.pos());
+        if (!StateDiff.diff(mc.world.getBlockState(c.pos()), schem).equals(StateDiff.Act.PLACE)) return null;
+        Item item = itemOf(sw, c.pos(), schem);
+        if (item == Items.AIR || Util.count(mc.player, item) <= 0) return null;
+        return schem;
+    }
+
+    private Item itemOf(WorldSchematic sw, BlockPos pos, BlockState schem) {
+        ItemStack pk = schem.getPickStack(sw, pos, false);
+        return pk.isEmpty() ? schem.getBlock().asItem() : pk.getItem();
+    }
+
+    private boolean hotbarHas(ClientPlayerEntity p, Item item) {
+        for (int i = 0; i < 9; i++) if (p.getInventory().getMainStacks().get(i).isOf(item)) return true;
+        return false;
+    }
+
+    private void noteFast(BlockPos pos, Planner.Plan pl) {
+        recent.put(pos, tick + Math.max(3, Config.ackTicks) + 2);
+        recentKey.put(pos, pl.key());
+        lastKey.put(pos, pl.key());
+        faceBlock(pos);
+        endChecked = false;
+        focus = pos;
     }
 
     /** Sau khi hết thời gian chờ: block nào vẫn chưa đúng thì cấm cách đặt đó; 2 lần hỏng thì chuyển sang đường chậm (kiểm tra kỹ). */
@@ -1071,6 +1118,7 @@ public final class Builder {
         }
 
         boolean spoof = t.kind == Kind.PLACE && Planner.isSpoofed(pl);
+        if (spoof && Spoofer.busy()) return;                    // chờ lần đặt ảo trước đi hết
 
         // quay đầu mượt về hướng điểm bấm, quay XONG và đứng yên rồi mới đặt
         if (spoof) {
@@ -1100,7 +1148,12 @@ public final class Builder {
         t.phase = Phase.VERIFY;
         BlockHitResult hit = new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false);
         if (t.kind == Kind.BUCKET) Util.useItem(mc);
-        else if (spoof) { Util.useBlockRot(mc, hit, pl.yaw(), pl.pitch()); faceBlock(t.pos); }
+        else if (spoof) {
+            Spoofer.arm(pl.yaw(), pl.pitch());                 // hướng ảo đi cùng gói di chuyển kế tiếp, bấm đặt ngay sau đó
+            Spoofer.add(hit, t.item);
+            t.deadline = tick + Config.ackTicks + 3;
+            faceBlock(t.pos);
+        }
         else Util.useBlock(mc, hit, false);
     }
 

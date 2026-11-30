@@ -39,6 +39,7 @@ public class AutoBuilderMod implements ClientModInitializer {
                 if (mc.currentScreen == null && mc.player != null) mc.setScreen(new MenuScreen());
             }
             while (toggleKey.wasPressed()) toggle(mc);
+            Spoofer.flush(mc);
             BUILDER.onTick(mc);
         });
 

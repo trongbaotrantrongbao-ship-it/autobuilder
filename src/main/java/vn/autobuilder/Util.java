@@ -75,12 +75,6 @@ public final class Util {
         }
     }
 
-    /** Chỉ báo hướng nhìn cho server (không xoay camera) – dùng khi đặt nhanh. */
-    public static void silentLook(MinecraftClient mc, float yaw, float pitch) {
-        ClientPlayerEntity p = mc.player;
-        p.networkHandler.sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(yaw, pitch, p.isOnGround(), p.horizontalCollision));
-    }
-
     /** Đưa item vào tay chính. READY = đang cầm; WAIT = vừa hoán đổi, chờ tick sau; MISSING = không có. */
     public static Sel select(MinecraftClient mc, Item item) {
         ClientPlayerEntity p = mc.player;
@@ -137,22 +131,18 @@ public final class Util {
         look(mc, yaw, pitch);
     }
 
-    /** Bấm chuột phải vào block. sneak=true để đặt block lên block có giao diện (rương, bàn...). */
     /**
-     * Bấm đặt block với hướng nhìn (yaw, pitch) tùy ý rồi trả camera về như cũ: server thấy đúng hướng đó lúc đặt,
-     * nên piston/observer... xoay đúng chiều mà không cần đứng ở chỗ nhìn được theo hướng đó.
+     * Bấm đặt block, tạm đặt hướng nhìn của client = (yaw, pitch) để client mô phỏng đúng như server (KHÔNG gửi gói nào thêm).
+     * Chỉ dùng khi (yaw, pitch) chính là hướng server đang thấy (Spoofer.sentYaw/sentPitch).
      */
-    public static void useBlockRot(MinecraftClient mc, BlockHitResult hit, float yaw, float pitch) {
+    public static void useBlockAs(MinecraftClient mc, BlockHitResult hit, float yaw, float pitch) {
         ClientPlayerEntity p = mc.player;
         float oy = p.getYaw(), op = p.getPitch();
         p.setYaw(yaw);
         p.setPitch(pitch);
-        p.networkHandler.sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(yaw, pitch, p.isOnGround(), p.horizontalCollision));
         useBlock(mc, hit, false);
         p.setYaw(oy);
         p.setPitch(op);
-        // báo lại hướng nhìn thật cho server (nếu không, server giữ hướng ảo cho tới khi bạn xoay camera)
-        p.networkHandler.sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(oy, op, p.isOnGround(), p.horizontalCollision));
     }
 
     public static void useBlock(MinecraftClient mc, BlockHitResult hit, boolean sneak) {
