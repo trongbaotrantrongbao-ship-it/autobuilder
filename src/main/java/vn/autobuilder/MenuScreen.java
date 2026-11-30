@@ -215,7 +215,7 @@ public class MenuScreen extends Screen {
         int bw = (w - 16) / 3;
         button(c, x, y, bw, 18, "Như video", GREEN, true, () -> {
             Config.fastMode = true; Config.placePerTick = 10; Config.fastRange = 4.0; Config.fastDelayTicks = 0;
-            Config.adjustDelayTicks = 1; Config.aimSettleTicks = 0; toast("Đã chọn: như video (nhanh)");
+            Config.adjustDelayTicks = 1; Config.aimSettleTicks = 0; Config.aimSpeed = 120; toast("Đã chọn: như video (nhanh)");
         });
         button(c, x + bw + 8, y, bw, 18, "Vừa", ACCENT, true, () -> {
             Config.fastMode = false; Config.delayTicks = 2; Config.adjustDelayTicks = 3;
@@ -243,7 +243,7 @@ public class MenuScreen extends Screen {
                     Config.delayTicks + " tick  (" + String.format("%.2f", Config.delayTicks * 0.05) + "s)",
                     v -> Config.delayTicks = (int) Math.round(v));
             y += 24;
-            slider(c, x, y, w, "Tốc độ xoay đầu", 5, 90, Config.aimSpeed, Config.aimSpeed + " độ/tick",
+            slider(c, x, y, w, "Tốc độ xoay đầu", 5, 180, Config.aimSpeed, Config.aimSpeed + " độ/tick",
                     v -> Config.aimSpeed = (int) Math.round(v));
             y += 24;
         }

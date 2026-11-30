@@ -102,7 +102,7 @@ public final class Config {
         scanRadius = Math.max(4, Math.min(96, scanRadius));
         scanUp = Math.max(0, Math.min(96, scanUp));
         scanDown = Math.max(0, Math.min(96, scanDown));
-        aimSpeed = Math.max(5, Math.min(90, aimSpeed));
+        aimSpeed = Math.max(5, Math.min(180, aimSpeed));
         aimSettleTicks = Math.max(0, Math.min(10, aimSettleTicks));
         delayTicks = Math.max(1, Math.min(40, delayTicks));
         adjustDelayTicks = Math.max(1, Math.min(40, adjustDelayTicks));
