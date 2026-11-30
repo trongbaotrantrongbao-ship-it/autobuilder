@@ -215,7 +215,7 @@ public final class Builder {
             refYaw = mc.player.getYaw();
             placedPos.clear(); fixTries.clear(); chestTried.clear(); wandering = false; lastPlaced = -1; lastProgress = tick;
             digFails.clear(); digDone.clear(); lastKey.clear(); badKeys.clear(); strictReal.clear(); wrongDig.clear(); giveUp.clear();
-            reviveRounds = 0; finished = false; idleWait = false; endChecked = false; waitFinal = false; lookPoint = null; mover.lockYaw = false;
+            PrinterBridge.apply(true); reviveRounds = 0; finished = false; idleWait = false; endChecked = false; waitFinal = false; lookPoint = null; mover.lockYaw = false;
             workTotal = Math.max(1, targets.size()); pendingNow = targets.size(); lastPct = 0;
             Util.chat(mc, "§aBẮT ĐẦU XÂY§r – " + targets.size() + " vị trí, từng tầng từ dưới lên"
                     + (approved ? "." : " (chỉ dùng đồ có sẵn trong kho)."));
@@ -223,6 +223,7 @@ public final class Builder {
             buyer.cancel(mc);
             AutoBuilderMod.CHESTS.cancel(mc);
             wandering = false;
+            PrinterBridge.apply(false);
             lookPoint = null;
             mover.lockYaw = false;
             mover.stop(mc);
@@ -295,7 +296,7 @@ public final class Builder {
 
         // vừa đi vừa đặt: mỗi tick đặt mọi block trong tầm với, kể cả khi đang di chuyển tới chỗ khác
         Task curTask = stack.peek();
-        if (Config.fastMode && tick >= nextBurstTick && tick >= burstPauseUntil && (curTask == null || curTask.phase == Phase.MOVE || curTask.phase == Phase.PLAN)) {
+        if ((Config.fastMode || PrinterBridge.active()) && tick >= nextBurstTick && tick >= burstPauseUntil && (curTask == null || curTask.phase == Phase.MOVE || curTask.phase == Phase.PLAN)) {
             int n = fastBurst(mc, sw);
             if (n > 0) { nextBurstTick = tick + Config.fastDelayTicks; if (curTask == null) return; }
             if (cleaningUp || escaping) { stack.clear(); return; }
@@ -529,6 +530,12 @@ public final class Builder {
         }
         if (near.isEmpty()) return 0;
         near.sort(this::order);
+
+        if (PrinterBridge.active()) {      // Litematica Printer lo việc đặt; mình chỉ xoay đầu về block kế tiếp (đầu nhìn đúng chỗ nó sắp đặt)
+            if (Config.rotateHead && Config.headFollow)
+                for (Cand c : near) if (c.act() == StateDiff.Act.PLACE && !recent.containsKey(c.pos())) { lookPoint = Vec3d.ofCenter(c.pos()); lookUntil = tick + 4; break; }
+            return 0;
+        }
 
         if (Spoofer.busy()) return 0;                 // đang chờ gói di chuyển mang hướng ảo đi (không gửi gói thừa)
 
