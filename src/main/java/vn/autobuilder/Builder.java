@@ -99,7 +99,8 @@ public final class Builder {
 
     // đầu xoay theo block vừa đặt
     private Vec3d lookPoint;
-    private int lookUntil;
+    private int lookUntil, lookStamp = -1;
+    private double rejectScore;
 
     // chống kẹt
     private boolean wandering;
@@ -452,8 +453,10 @@ public final class Builder {
     /** Từ giờ đầu xoay mượt về phía block vừa đặt (giữ vài tick sau lần đặt cuối). */
     private void faceBlock(BlockPos pos) {
         if (!Config.rotateHead || !Config.headFollow) return;
+        if (lookPoint != null && lookStamp == tick) return;       // 1 tick đặt nhiều block: chỉ nhìn block đầu tiên, tránh quay qua quay lại
+        lookStamp = tick;
         lookPoint = Vec3d.ofCenter(pos);
-        lookUntil = tick + 14;
+        lookUntil = tick + 8;
     }
 
     /** Mỗi tick: xoay camera về block vừa đặt; trong lúc đó Mover đi bằng phím ngang/lùi, không giật đầu. */
@@ -462,7 +465,12 @@ public final class Builder {
         mover.lockYaw = lookPoint != null;
         if (lookPoint == null) return;
         float[] r = Planner.rot(mc.player.getEyePos(), lookPoint);
-        Util.turnTo(mc, r[0], r[1], Math.max(Config.aimSpeed, 45));
+        ClientPlayerEntity p = mc.player;
+        float dy = MathHelper.wrapDegrees(r[0] - p.getYaw()), dp = r[1] - p.getPitch();
+        if (Math.abs(dy) < 6f && Math.abs(dp) < 6f) return;        // đã nhìn gần đúng: giữ yên, không rung
+        float cap = Math.min(Config.aimSpeed, 22f);                  // xoay êm, không giật
+        Util.look(mc, p.getYaw() + MathHelper.clamp(dy * 0.4f, -cap, cap),
+                MathHelper.clamp(p.getPitch() + MathHelper.clamp(dp * 0.4f, -cap, cap), -90f, 90f));
     }
 
     // ------------------------------------------------------------------ đặt nhanh (kiểu Easy Place)
@@ -490,7 +498,8 @@ public final class Builder {
 
         if (Spoofer.busy()) return 0;                 // đang chờ gói di chuyển mang hướng ảo đi (không gửi gói thừa)
 
-        int placed = 0, max = Math.max(1, Config.placePerTick);
+        rejectScore *= 0.97;
+        int placed = 0, max = Math.max(1, Math.min(Config.placePerTick, Config.placePerTick - (int) rejectScore));
         long t0 = System.nanoTime();
         float[] cam = {Spoofer.sentYaw, Spoofer.sentPitch};   // hướng nhìn server đang thấy
         Set<BlockPos> tried = new HashSet<>();
@@ -583,6 +592,7 @@ public final class Builder {
             if (a == StateDiff.Act.SKIP || a == StateDiff.Act.ADJUST || a == StateDiff.Act.WATERLOG
                     || a == StateDiff.Act.PLACE_SLAB) { fastFails.remove(pos); placedPos.add(pos); continue; }
             fastFails.merge(pos, 1, Integer::sum);
+            if (a == StateDiff.Act.PLACE) rejectScore += 1.0;      // server từ chối -> tự giảm tốc độ đặt, đỡ bị giật
             banKey(pos, key);          // cách đặt này không ra đúng -> nhớ, không dùng lại cho ô này (kể cả đường chậm)
         }
     }

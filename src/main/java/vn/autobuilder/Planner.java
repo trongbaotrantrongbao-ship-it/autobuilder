@@ -234,8 +234,10 @@ public final class Planner {
 
                     double score = dh + bonus;
                     if (!hyp) {   // dựa vào block vừa đặt / block của công trình, hạn chế bấm xuống đất có sẵn
-                        if (placedSupport.contains(x)) score -= 0.7;
-                        else if (sws != null && sws.getBlockState(x).isAir()) score += 0.9;
+                        if (placedSupport.contains(x)) score -= 0.3;
+                        // tự nhiên như người chơi: tựa lên mặt TRÊN của block bên dưới trước, rồi tới mặt bên; bấm vào trần (mặt dưới) là cuối cùng
+                        if (face == Direction.UP) score -= 0.6;
+                        else if (face == Direction.DOWN) score += 1.2;
                     }
                     if (score < bestScore) {
                         bestScore = score;

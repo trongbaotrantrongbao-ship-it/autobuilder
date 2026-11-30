@@ -219,7 +219,7 @@ public class MenuScreen extends Screen {
     private void tabSpeed(DrawContext c, int x, int y, int w, int h) {
         int bw = (w - 16) / 3;
         button(c, x, y, bw, 18, "Như video", GREEN, true, () -> {
-            Config.fastMode = true; Config.placePerTick = 10; Config.fastRange = 4.0; Config.fastDelayTicks = 0;
+            Config.fastMode = true; Config.placePerTick = 4; Config.fastRange = 4.0; Config.fastDelayTicks = 1;
             Config.adjustDelayTicks = 1; Config.aimSettleTicks = 0; toast("Đã chọn: như video (nhanh)");
         });
         button(c, x + bw + 8, y, bw, 18, "Vừa", ACCENT, true, () -> {
