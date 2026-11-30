@@ -100,6 +100,7 @@ public final class Builder {
     // đầu xoay theo block vừa đặt
     private Vec3d lookPoint;
     private int lookUntil, lookStamp = -1;
+    private Set<BlockPos> prevPlace = new HashSet<>();
     private double rejectScore;
 
     // chống kẹt
@@ -544,8 +545,18 @@ public final class Builder {
         near.sort(this::order);
 
         if (PrinterBridge.active()) {      // Litematica Printer lo việc đặt; mình chỉ xoay đầu về block kế tiếp (đầu nhìn đúng chỗ nó sắp đặt)
-            if (Config.rotateHead && Config.headFollow)
-                for (Cand c : near) if (c.act() == StateDiff.Act.PLACE && !recent.containsKey(c.pos())) { lookPoint = Vec3d.ofCenter(c.pos()); lookUntil = tick + 4; break; }
+            Set<BlockPos> curPlace = new LinkedHashSet<>();
+            for (Cand c : near) if (c.act() == StateDiff.Act.PLACE) curPlace.add(c.pos());
+            if (Config.rotateHead && Config.headFollow) {
+                // block vừa được Printer đặt xong (có tick trước, hết tick này) -> đầu quét theo vùng đó như video
+                double sx = 0, sy = 0, sz = 0; int n = 0;
+                for (BlockPos q : prevPlace) if (!curPlace.contains(q) && mc.world.getBlockState(q).getBlock() != net.minecraft.block.Blocks.AIR) {
+                    Vec3d v = Vec3d.ofCenter(q); sx += v.x; sy += v.y; sz += v.z; n++;
+                }
+                if (n > 0) { lookPoint = new Vec3d(sx / n, sy / n, sz / n); lookUntil = tick + 6; }
+                else if (!curPlace.isEmpty()) { lookPoint = Vec3d.ofCenter(curPlace.iterator().next()); lookUntil = tick + 4; }
+            }
+            prevPlace = curPlace;
             return 0;
         }
 

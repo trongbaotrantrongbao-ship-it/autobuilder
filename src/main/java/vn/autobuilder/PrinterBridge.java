@@ -29,7 +29,7 @@ public final class PrinterBridge {
             if (want) {
                 set(c, "PRINT_IN_AIR", "setBooleanValue", boolean.class, false);   // luôn cần điểm tựa thật
                 set(c, "PRINTING_RANGE", "setDoubleValue", double.class, Math.min(4.0, Config.fastRange));
-                set(c, "PRINTING_INTERVAL", "setIntegerValue", int.class, 1);
+                set(c, "PRINTING_INTERVAL", "setIntegerValue", int.class, 0);
             }
             on = want;
         } catch (Throwable ignored) {}
