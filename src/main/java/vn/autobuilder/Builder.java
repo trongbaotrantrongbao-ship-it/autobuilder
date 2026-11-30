@@ -497,10 +497,10 @@ public final class Builder {
         float[] r = Planner.rot(mc.player.getEyePos(), lookPoint);
         ClientPlayerEntity p = mc.player;
         float dy = MathHelper.wrapDegrees(r[0] - p.getYaw()), dp = r[1] - p.getPitch();
-        if (Math.abs(dy) < 6f && Math.abs(dp) < 6f) return;        // đã nhìn gần đúng: giữ yên, không rung
-        float cap = Math.min(Config.aimSpeed, 22f);                  // xoay êm, không giật
-        Util.look(mc, p.getYaw() + MathHelper.clamp(dy * 0.4f, -cap, cap),
-                MathHelper.clamp(p.getPitch() + MathHelper.clamp(dp * 0.4f, -cap, cap), -90f, 90f));
+        if (Math.abs(dy) < 3f && Math.abs(dp) < 3f) return;        // đã nhìn gần đúng: giữ yên, không rung
+        float cap = Math.max(Config.aimSpeed, 60f);                  // quét đầu nhanh kiểu video
+        Util.look(mc, p.getYaw() + MathHelper.clamp(dy * 0.85f, -cap, cap),
+                MathHelper.clamp(p.getPitch() + MathHelper.clamp(dp * 0.85f, -cap, cap), -90f, 90f));
     }
 
     // ------------------------------------------------------------------ đặt nhanh (kiểu Easy Place)
@@ -552,9 +552,9 @@ public final class Builder {
                 Planner.Plan pl = Planner.solvePlace(mc, eye, Util.pos(p), c.pos(), schem, item, Set.of(),
                         fastBanned.getOrDefault(c.pos(), Set.of()), cam);
                 if (pl == null) continue;
-                // chỉ đặt khi ĐẦU đang thật sự nhìn vào điểm tựa (lệch tối đa 7°) – không đặt "ngoài tầm nhìn" / trên không trung
+                // chỉ đặt khi ĐẦU đang thật sự nhìn vào điểm tựa (lệch tối đa 25°, đầu quét theo nên vẫn rất nhanh) – không đặt "ngoài tầm nhìn" / trên không trung
                 float[] rr = Planner.rot(eye, pl.hit());
-                if (Math.abs(MathHelper.wrapDegrees(rr[0] - cam[0])) > 7f || Math.abs(rr[1] - cam[1]) > 7f) {
+                if (Math.abs(MathHelper.wrapDegrees(rr[0] - cam[0])) > 25f || Math.abs(rr[1] - cam[1]) > 25f) {
                     if (steer == null && !Planner.isSpoofed(pl)) steer = pl.hit();
                     continue;
                 }
@@ -580,7 +580,7 @@ public final class Builder {
         }
         if (placed == 0 && steer != null && Config.rotateHead) {
             lookPoint = steer;
-            lookUntil = tick + 6;
+            lookUntil = tick + 10;
         }
         return placed;
     }
