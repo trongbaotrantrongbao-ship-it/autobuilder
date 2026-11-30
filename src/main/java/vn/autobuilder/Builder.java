@@ -94,7 +94,7 @@ public final class Builder {
     private final Set<BlockPos> wrongDig = new HashSet<>();               // block sai đang chờ đào
     private final Set<BlockPos> giveUp = new LinkedHashSet<>();           // ô bỏ cuộc -> thử lại lần cuối khi xây xong
     private int reviveRounds;
-    private boolean idleWait, endChecked, waitFinal;
+    private boolean idleWait, endChecked, waitFinal, finished;
     private static final int FIX_MAX = 6, DIG_MAX = 4;
 
     // đầu xoay theo block vừa đặt
@@ -215,7 +215,7 @@ public final class Builder {
             refYaw = mc.player.getYaw();
             placedPos.clear(); fixTries.clear(); chestTried.clear(); wandering = false; lastPlaced = -1; lastProgress = tick;
             digFails.clear(); digDone.clear(); lastKey.clear(); badKeys.clear(); strictReal.clear(); wrongDig.clear(); giveUp.clear();
-            reviveRounds = 0; idleWait = false; endChecked = false; waitFinal = false; lookPoint = null; mover.lockYaw = false;
+            reviveRounds = 0; finished = false; idleWait = false; endChecked = false; waitFinal = false; lookPoint = null; mover.lockYaw = false;
             workTotal = Math.max(1, targets.size()); pendingNow = targets.size(); lastPct = 0;
             Util.chat(mc, "§aBẮT ĐẦU XÂY§r – " + targets.size() + " vị trí, từng tầng từ dưới lên"
                     + (approved ? "." : " (chỉ dùng đồ có sẵn trong kho)."));
@@ -308,10 +308,12 @@ public final class Builder {
                 if (cleaningUp) return;               // pickTask vừa yêu cầu dọn giàn giáo giữa các tầng
                 if (idleWait) { idleWait = false; return; }          // còn block đang chờ server xác nhận: chưa kết luận gì
                 if (!scaffolds.isEmpty()) { cleaningUp = true; cleanFinal = true; return; }
+                if (finished) { Util.status(mc, "Đã xong việc – đang chờ block/đồ mới (bấm K để tắt)"); return; }
                 finishOrRevive(mc);                    // thử lại ô bỏ cuộc / quét kiểm tra lần cuối / báo hoàn thành
                 return;
             }
             endChecked = false;
+            if (finished) { finished = false; reviveRounds = 0; Util.chat(mc, "Có việc mới – mod tự làm tiếp."); }
             stack.push(t);
         }
         runTask(mc, sw, stack.peek());
@@ -442,9 +444,11 @@ public final class Builder {
         for (BlockPos q : giveUp) {
             if (k++ < 5) left.append(k > 1 ? ", " : "").append(q.toShortString());
         }
-        Util.chat(mc, "§aHoàn thành§r – đã đặt " + placedPos.size() + " block. Bỏ qua " + blacklist.size() + " vị trí không xử lý được."
-                + (k > 0 ? "\n§eCòn lỗi tại: " + left + (k > 5 ? " ..." : "") + " (xem viền đỏ / tự sửa tay)" : "") + missingSummary());
-        setEnabled(mc, false);
+        Util.chat(mc, "§aĐã xử lý hết việc hiện có§r – đã đặt " + placedPos.size() + " block. Bỏ qua " + blacklist.size() + " vị trí không xử lý được."
+                + (k > 0 ? "\n§eCòn lỗi tại: " + left + (k > 5 ? " ..." : "") + " (xem viền đỏ / tự sửa tay)" : "") + missingSummary()
+                + "\n§7Mod VẪN BẬT và tự làm tiếp nếu có block/đồ mới. Bấm K để tắt.");
+        finished = true;
+        rescanIn = 60;
         return false;
     }
 
