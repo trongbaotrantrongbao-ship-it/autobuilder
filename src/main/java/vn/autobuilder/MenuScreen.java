@@ -299,11 +299,11 @@ public class MenuScreen extends Screen {
         Builder b = AutoBuilderMod.BUILDER;
         MinecraftClient mc = MinecraftClient.getInstance();
         if (b.scanner.st == Scanner.St.RUNNING) { line(c, x, y, "Đang quét " + (int) (b.scanner.progress() * 100) + "%...", AMBER); return; }
-        java.util.List<Map.Entry<Item, Integer>> req = new java.util.ArrayList<>(b.scanner.required.entrySet());
+        java.util.List<java.util.Map.Entry<Item, Integer>> req = new java.util.ArrayList<>(b.scanner.required.entrySet());
         if (req.isEmpty()) { line(c, x, y, "Chưa có dữ liệu – nạp schematic rồi bấm quét ở tab Phạm vi.", MUTED); return; }
         req.sort(java.util.Comparator.comparing(e -> Util.englishName(e.getKey())));
         int missingTypes = 0, missingTotal = 0;
-        for (Map.Entry<Item, Integer> e : req) {
+        for (java.util.Map.Entry<Item, Integer> e : req) {
             int have = Util.count(mc.player, e.getKey()) + (Config.useChests ? AutoBuilderMod.CHESTS.total(mc, e.getKey()) : 0);
             int need = e.getValue() - have;
             if (need > 0) { missingTypes++; missingTotal += need; }
@@ -313,7 +313,7 @@ public class MenuScreen extends Screen {
         int rowH = 12, visible = Math.max(1, (h - 20) / rowH), n = req.size();
         quoteScroll = Math.max(0, Math.min(quoteScroll, Math.max(0, n - visible)));
         for (int i = 0; i < visible && i + quoteScroll < n; i++) {
-            Map.Entry<Item, Integer> e = req.get(i + quoteScroll);
+            java.util.Map.Entry<Item, Integer> e = req.get(i + quoteScroll);
             int have = Util.count(mc.player, e.getKey()) + (Config.useChests ? AutoBuilderMod.CHESTS.total(mc, e.getKey()) : 0);
             int need = e.getValue();
             int miss = Math.max(0, need - have);
