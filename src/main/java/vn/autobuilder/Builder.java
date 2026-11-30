@@ -479,7 +479,7 @@ public final class Builder {
 
         // mọi block của tầng đang xây nằm trong hình cầu bán kính tầm với quanh mắt, theo thứ tự xây
         Vec3d eye = p.getEyePos();
-        double lim = Config.reach + 0.9;
+        double lim = Math.min(Config.fastRange, Config.reach) + 0.9;
         List<Cand> near = new ArrayList<>();
         for (Cand c : cands) {
             if (recent.containsKey(c.pos()) || fastFails.getOrDefault(c.pos(), 0) >= 2 || strictReal.contains(c.pos())) continue;
@@ -497,10 +497,10 @@ public final class Builder {
 
         // A) đặt NGAY các block ra đúng state với hướng server đang thấy: không cần gói nào thêm
         boolean progress = true;
-        while (progress && placed < max && System.nanoTime() - t0 < 5_000_000L) {
+        while (progress && placed < max && System.nanoTime() - t0 < 9_000_000L) {
             progress = false;
             for (Cand c : near) {
-                if (placed >= max || System.nanoTime() - t0 > 5_000_000L) break;
+                if (placed >= max || System.nanoTime() - t0 > 9_000_000L) break;
                 if (tried.contains(c.pos()) || recent.containsKey(c.pos())) continue;
                 BlockState schem = fastItemCheck(mc, sw, c);
                 if (schem == null) continue;
@@ -521,7 +521,7 @@ public final class Builder {
             float[] rot = null;
             int queued = 0;
             for (Cand c : near) {
-                if (queued >= max || System.nanoTime() - t0 > 5_000_000L) break;
+                if (queued >= max || System.nanoTime() - t0 > 9_000_000L) break;
                 if (tried.contains(c.pos()) || recent.containsKey(c.pos())) continue;
                 BlockState schem = fastItemCheck(mc, sw, c);
                 if (schem == null) continue;

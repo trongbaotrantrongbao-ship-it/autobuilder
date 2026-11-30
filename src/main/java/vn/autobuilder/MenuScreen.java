@@ -219,7 +219,7 @@ public class MenuScreen extends Screen {
     private void tabSpeed(DrawContext c, int x, int y, int w, int h) {
         int bw = (w - 16) / 3;
         button(c, x, y, bw, 18, "Như video", GREEN, true, () -> {
-            Config.fastMode = true; Config.placePerTick = 3; Config.fastDelayTicks = 0;
+            Config.fastMode = true; Config.placePerTick = 10; Config.fastRange = 4.0; Config.fastDelayTicks = 0;
             Config.adjustDelayTicks = 1; Config.aimSettleTicks = 0; toast("Đã chọn: như video (nhanh)");
         });
         button(c, x + bw + 8, y, bw, 18, "Vừa", ACCENT, true, () -> {
@@ -234,8 +234,11 @@ public class MenuScreen extends Screen {
         toggle(c, x, y, w, "Đặt nhanh (nhiều block/tick, không chờ xoay)", Config.fastMode, v -> Config.fastMode = v);
         y += 20;
         if (Config.fastMode) {
-            slider(c, x, y, w, "Số block mỗi tick", 1, 8, Config.placePerTick, Config.placePerTick + " block/tick  (~" + (Config.placePerTick * 20) + "/s)",
+            slider(c, x, y, w, "Số block mỗi tick", 1, 30, Config.placePerTick, Config.placePerTick + " block/tick  (~" + (Config.placePerTick * 20) + "/s)",
                     v -> Config.placePerTick = (int) Math.round(v));
+            y += 24;
+            slider(c, x, y, w, "Bán kính đặt nhanh", 1, 4, Config.fastRange, String.format("%.1f block (tối đa 4)", Config.fastRange),
+                    v -> Config.fastRange = Math.round(v * 2) / 2.0);
             y += 24;
             slider(c, x, y, w, "Nghỉ giữa các đợt", 0, 10, Config.fastDelayTicks, Config.fastDelayTicks + " tick",
                     v -> Config.fastDelayTicks = (int) Math.round(v));
