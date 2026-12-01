@@ -126,10 +126,15 @@ public final class Planner {
         ClientPlayerEntity p = mc.player;
         boolean pick = ap != null && ap.mode() != 0;
         Plan cur = s.solve(p.getEyePos(), Util.pos(p));
-        Found best = null;
-        double bestScore = Double.MAX_VALUE;
+        Found best = null, curFound = null;
+        double bestScore = Double.MAX_VALUE, insideBase = Double.MAX_VALUE;
         if (cur != null) {
-            if (!pick) return new Found(cur, List.of(), 0);
+            if (!pick) {
+                int here = reachableCount(p.getEyePos());          // đang đứng chỗ đặt được ít block -> thử tìm chỗ đặt được nhiều hơn
+                if (here >= 8 || pending.size() <= here + 2) return new Found(cur, List.of(), 0);
+                curFound = new Found(cur, List.of(), 0);
+                insideBase = -here * 0.25 - 1.0;
+            }
             double pen = ap.penalty(p.getEyePos(), focus);
             if (pen <= 0.15) return new Found(cur, List.of(), 0);
             best = new Found(cur, List.of(), 0);
@@ -144,7 +149,7 @@ public final class Planner {
             if (best != null || System.nanoTime() > deadline) break;
             List<Nav.Node> nodes = nav.reachable(p.getBlockPos(), ph[0], ph[1], deadline);
             int checked = 0, feasible = 0;
-            Found inside = null; double insideScore = Double.MAX_VALUE;
+            Found inside = null; double insideScore = insideBase;
             for (Nav.Node n : nodes) {
                 if (n.pos.equals(p.getBlockPos())) continue;
                 if ((checked & 7) == 7 && System.nanoTime() > deadline) break;
@@ -164,7 +169,7 @@ public final class Planner {
             }
             if (!pick && inside != null) return inside;
         }
-        return best;
+        return best != null ? best : curFound;
     }
 
     // ------------------------------------------------------------------ đặt block
