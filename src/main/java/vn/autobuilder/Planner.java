@@ -134,11 +134,12 @@ public final class Planner {
                 if (here >= 8 || pending.size() <= here + 2) return new Found(cur, List.of(), 0);
                 curFound = new Found(cur, List.of(), 0);
                 insideBase = -here * 0.25 - 1.0;
+            } else {
+                double pen = ap.penalty(p.getEyePos(), focus);
+                if (pen <= 0.15) return new Found(cur, List.of(), 0);
+                best = new Found(cur, List.of(), 0);
+                bestScore = pen * APPROACH_W;
             }
-            double pen = ap.penalty(p.getEyePos(), focus);
-            if (pen <= 0.15) return new Found(cur, List.of(), 0);
-            best = new Found(cur, List.of(), 0);
-            bestScore = pen * APPROACH_W;
         }
 
         Nav nav = new Nav(mc, sw);
