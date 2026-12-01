@@ -92,6 +92,16 @@ public final class Planner {
     /** Hộp XZ của tầng đang xây {minX, maxX, minZ, maxZ} (Builder cập nhật); null = không giới hạn. */
     public static int[] workBox;
 
+    /** Các block của tầng đang xây còn cần đặt (gần mục tiêu) – dùng chọn chỗ đứng đặt được NHIỀU block nhất. Builder cập nhật. */
+    public static List<Vec3d> pending = List.of();
+
+    private static int reachableCount(Vec3d eye) {
+        int n = 0;
+        double r2 = (Config.reach - 0.15) * (Config.reach - 0.15);
+        for (Vec3d v : pending) if (v.squaredDistanceTo(eye) <= r2) n++;
+        return Math.min(n, 40);
+    }
+
     /** Khoảng cách ngang tới tâm vùng xây (đứng gần giữa tiện đặt hơn, đỡ phải đi vòng rìa). */
     public static double centerDist(BlockPos p) {
         int[] w = workBox;
@@ -143,10 +153,10 @@ public final class Planner {
                 if (++checked > ph[2]) break;
                 Plan pl = s.solve(eye, feetAt(n.pos));
                 if (pl == null) continue;
-                double sc = n.cost * 0.7 + (pick ? ap.penalty(eye, focus) * APPROACH_W : 0) + (outsideWork(n.pos) ? 6.0 : 0) + centerDist(n.pos) * 0.35 - (n.pos.getY() > p.getBlockPos().getY() ? 0.5 : 0);
+                double sc = n.cost * 0.7 + (pick ? ap.penalty(eye, focus) * APPROACH_W : 0) + (outsideWork(n.pos) ? 6.0 : 0) + centerDist(n.pos) * 0.35 - (n.pos.getY() > p.getBlockPos().getY() ? 0.5 : 0) - reachableCount(eye) * 0.25;
                 if (!pick) {      // chọn trong vài chỗ đứng khả thi đầu tiên, ưu tiên chỗ nằm TRONG vùng xây (đi vào giữa, không đứng rìa)
                     if (sc < insideScore) { insideScore = sc; inside = new Found(pl, n.path(), n.cost); }
-                    if (++feasible >= 16) break;
+                    if (++feasible >= 24) break;
                     continue;
                 }
                 if (sc < bestScore) { bestScore = sc; best = new Found(pl, n.path(), n.cost); }

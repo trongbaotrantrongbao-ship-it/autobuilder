@@ -46,6 +46,7 @@ public final class Config {
     public static boolean fastMode = true;    // đặt nhanh kiểu "Easy Place": nhiều block / tick, không chờ xoay đầu
     public static int placePerTick = 4;       // số block tối đa mỗi tick ở chế độ nhanh (kiểu Nuker: quét hết block trong bán kính, đặt nhiều block mỗi tick)
     public static double fastRange = 4.0;     // bán kính đặt nhanh quanh mắt (tối đa 4 block)
+    public static int blocksPerSecond = 13;   // tốc độ đặt trung bình (block/giây); >= 60 = không giới hạn. 13 ≈ 10 block trong 0,75 giây như video
     public static int fastDelayTicks = 1;     // nghỉ giữa 2 đợt đặt ở chế độ nhanh
     public static int scanMsPerTick = 15;     // thời gian quét tối đa mỗi tick (ms) – càng cao quét càng nhanh
     public static int approachMode = 0;       // góc đặt: 0 tự động, 1 cao, 2 thấp, 3 phải, 4 trái, 5 chéo, 6 ngẫu nhiên
@@ -112,6 +113,7 @@ public final class Config {
         reach = Math.max(2.5, Math.min(4.0, reach));
         fastRange = Math.max(1.0, Math.min(4.0, fastRange));
         placePerTick = Math.max(1, Math.min(30, placePerTick));
+        blocksPerSecond = Math.max(1, Math.min(60, blocksPerSecond));
         maxPages = Math.max(30, Math.min(200, maxPages));      // đủ trang để gom đủ số lượng cần
     }
 

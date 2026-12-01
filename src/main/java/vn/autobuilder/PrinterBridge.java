@@ -32,7 +32,17 @@ public final class PrinterBridge {
                 set(c, "PRINTING_INTERVAL", "setIntegerValue", int.class, 0);
             }
             on = want;
+            gateState = want;
         } catch (Throwable ignored) {}
+    }
+
+    private static boolean gateState = true;
+
+    /** Cho Printer đặt / tạm dừng đặt trong tick này (điều tiết tốc độ đặt, block/giây). */
+    public static void gate(boolean allow) {
+        if (!on || allow == gateState) return;
+        gateState = allow;
+        try { set(Class.forName(CFG), "PRINT_MODE", "setBooleanValue", boolean.class, allow); } catch (Throwable ignored) {}
     }
 
     private static void set(Class<?> c, String field, String method, Class<?> type, Object v) throws Exception {

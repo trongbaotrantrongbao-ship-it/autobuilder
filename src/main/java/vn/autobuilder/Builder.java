@@ -103,6 +103,8 @@ public final class Builder {
     private Set<BlockPos> prevPlace = new HashSet<>();
     private double rejectScore;
     private boolean layerCheckPending;
+    private double tokens = 2;
+    private final List<BlockPos> lastNewly = new ArrayList<>();
     private int layerCheckedFor = Integer.MIN_VALUE;
     private List<Cand> lastCollect;
     private int lastCollectTick = -1;
@@ -300,6 +302,7 @@ public final class Builder {
     private void onTick0(MinecraftClient mc) {
         if (mc.player == null || mc.world == null || mc.interactionManager == null) return;
         Nav.buildLayer = enabled ? curLayer : Integer.MIN_VALUE;
+        tokens = Math.max(-3, Math.min(3.0, tokens + Config.blocksPerSecond / 20.0));
 
         WorldSchematic sw = SchematicWorldHandler.getSchematicWorld();
         if (scanner.st == Scanner.St.RUNNING) {
@@ -566,7 +569,7 @@ public final class Builder {
         ClientPlayerEntity p = mc.player;
         float dy = MathHelper.wrapDegrees(r[0] - p.getYaw()), dp = r[1] - p.getPitch();
         if (Math.abs(dy) < 2f && Math.abs(dp) < 2f) return;        // đã nhìn gần đúng: giữ yên, không rung
-        float cap = Math.max(Config.aimSpeed, 120f);                 // quét đầu rất nhanh kiểu video
+        float cap = Math.max(Config.aimSpeed, 30f);                  // tốc độ quét đầu theo thanh trượt
         Util.look(mc, p.getYaw() + MathHelper.clamp(dy, -cap, cap),
                 MathHelper.clamp(p.getPitch() + MathHelper.clamp(dp, -cap, cap), -90f, 90f));
     }
@@ -595,7 +598,7 @@ public final class Builder {
             List<BlockPos> ahead = mover.ahead(6);
             near.removeIf(c -> { for (BlockPos a : ahead) if (c.pos().equals(a) || c.pos().equals(a.up()) || c.pos().equals(a.down())) return true; return false; });
         }
-        if (near.isEmpty()) return 0;
+        if (near.isEmpty()) { if (PrinterBridge.active()) PrinterBridge.gate(true); return 0; }
         near.sort(this::order);
 
         if (PrinterBridge.active()) {      // Litematica Printer lo việc đặt; mình chỉ xoay đầu về block kế tiếp (đầu nhìn đúng chỗ nó sắp đặt)
@@ -604,13 +607,20 @@ public final class Builder {
             if (Config.rotateHead && Config.headFollow) {
                 // block vừa được Printer đặt xong (có tick trước, hết tick này) -> đầu quét theo vùng đó như video
                 double sx = 0, sy = 0, sz = 0; int n = 0;
+                lastNewly.clear();
                 for (BlockPos q : prevPlace) if (!curPlace.contains(q) && mc.world.getBlockState(q).getBlock() != net.minecraft.block.Blocks.AIR) {
-                    Vec3d v = Vec3d.ofCenter(q); sx += v.x; sy += v.y; sz += v.z; n++;
+                    Vec3d v = Vec3d.ofCenter(q); sx += v.x; sy += v.y; sz += v.z; n++; lastNewly.add(q);
                 }
                 if (n > 0) { lookPoint = new Vec3d(sx / n, sy / n, sz / n); lookUntil = tick + 6; }
                 else if (!curPlace.isEmpty()) { lookPoint = Vec3d.ofCenter(curPlace.iterator().next()); lookUntil = tick + 4; }
             }
             prevPlace = curPlace;
+            if (Config.blocksPerSecond < 60) {
+                int placedNow = 0;
+                for (BlockPos q : lastNewly) placedNow++;
+                tokens -= placedNow;
+                PrinterBridge.gate(tokens >= 1);
+            } else PrinterBridge.gate(true);
             return 0;
         }
 
@@ -618,6 +628,7 @@ public final class Builder {
 
         rejectScore *= 0.97;
         int placed = 0, max = Math.max(1, Math.min(Config.placePerTick, Config.placePerTick - (int) rejectScore));
+        if (Config.blocksPerSecond < 60) max = Math.min(max, (int) Math.floor(Math.max(0, tokens)));
         long t0 = System.nanoTime();
         float[] cam = {Spoofer.sentYaw, Spoofer.sentPitch};   // hướng nhìn server đang thấy
         Set<BlockPos> tried = new HashSet<>();
@@ -666,6 +677,7 @@ public final class Builder {
             lookPoint = steer;
             lookUntil = tick + 10;
         }
+        tokens -= placed;
         return placed;
     }
 
@@ -1142,6 +1154,17 @@ public final class Builder {
     private void plan(MinecraftClient mc, WorldSchematic sw, Task t) {
         if (t.item != null && !haveOrBuy(mc, t.item, t)) return;
 
+        List<Vec3d> pend = new ArrayList<>();
+        if (lastCollect != null) {
+            Vec3d fc = Vec3d.ofCenter(t.pos);
+            for (Cand c : lastCollect) {
+                if (c.act() != StateDiff.Act.PLACE && c.act() != StateDiff.Act.PLACE_SLAB) continue;
+                Vec3d v = Vec3d.ofCenter(c.pos());
+                if (v.squaredDistanceTo(fc) <= 100) pend.add(v);
+                if (pend.size() >= 400) break;
+            }
+        }
+        Planner.pending = pend;
         Planner.Found f = Planner.find(mc, sw, Vec3d.ofCenter(t.pos), solverFor(mc, t, Set.of()), t.ap);
         if (f != null) {
             t.found = f;
