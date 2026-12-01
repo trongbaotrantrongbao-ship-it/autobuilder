@@ -55,6 +55,7 @@ public final class Builder {
         Planner.Plan last;
         final Set<String> banned = new HashSet<>();
         int fails, replans, planWait, waitUntil;
+        boolean climbed;
         int deadline;
         int aimSettle;
         BlockState before;
@@ -1188,10 +1189,57 @@ public final class Builder {
         }
         // không có cách trực tiếp -> thử giàn giáo làm điểm tựa, rồi dựng cột để leo
         if (t.kind == Kind.PLACE && !t.scaffold && waitForSupport(t)) return;
+        if (t.kind == Kind.PLACE && !t.scaffold && tryClimb(mc, sw, t)) return;
         if (t.kind == Kind.PLACE && trySupportScaffold(mc, sw, t)) return;
         if (tryPillar(mc, sw, t)) return;
         if (startEscape(mc, sw)) return;          // có thể đang bị kẹt trên cột / trong hộp kín
+        if (t.kind == Kind.PLACE && !t.scaffold && explained.add(t.pos)) {
+            Util.chat(mc, "§eKhông đặt được " + t.want.getBlock().getName().getString() + " tại " + t.pos.toShortString() + " – điểm tựa từng hướng: "
+                    + Planner.explain(mc, mc.player.getEyePos(), t.pos, t.want, t.item));
+        }
         fail(mc, t, "không tìm được cách đặt hợp lệ (không xuyên tường, trong 4 block)");
+    }
+
+    private final Set<BlockPos> explained = new HashSet<>();
+
+    /**
+     * Phần công trình đã xây nằm cao hơn mặt đất: dựng cột ngắn cạnh mép công trình rồi bước LÊN trên block đã đặt,
+     * từ đó đi vào giữa mà xây (thay vì đi loanh quanh dưới đất). Mỗi mục tiêu chỉ thử 1 lần.
+     */
+    private boolean tryClimb(MinecraftClient mc, WorldSchematic sw, Task t) {
+        if (t.climbed || curLayer == Integer.MIN_VALUE) return false;
+        t.climbed = true;
+        Item si = pickScaffoldItem(mc);
+        if (si == null) return false;
+        Nav nav = new Nav(mc, sw);
+        long dl = System.nanoTime() + 20_000_000L;
+        Nav.Node bestG = null;
+        int bestH = 0;
+        double bestC = Double.MAX_VALUE;
+        for (Nav.Node g : nav.reachable(mc.player.getBlockPos(), 12, 900, dl)) {
+            for (Direction d : Direction.Type.HORIZONTAL) {
+                BlockPos col = g.pos.offset(d);
+                for (int dy = 2; dy <= 5; dy++) {
+                    BlockPos feet = col.up(dy);
+                    if (!nav.standable(feet) || !mc.world.getBlockState(feet.down()).isSolidBlock(mc.world, feet.down())) continue;
+                    int h = dy - 1;
+                    if (!columnFree(mc, sw, g.pos, h)) break;
+                    double c = g.cost + dy * 2.0 + Planner.centerDist(feet) * 0.3;
+                    if (c < bestC) { bestC = c; bestG = g; bestH = h; }
+                    break;
+                }
+            }
+            if (System.nanoTime() > dl) break;
+        }
+        if (bestG == null) return false;
+        t.pBase = bestG.pos;
+        t.pH = bestH;
+        t.pK = 0;
+        t.pStage = 0;
+        t.phase = Phase.PILLAR;
+        mover.follow(bestG.path());
+        Util.chat(mc, "Trèo lên công trình: dựng cột " + bestH + " block cạnh mép để bước lên phần đã xây, rồi đi vào giữa.");
+        return true;
     }
 
     private boolean trySupportScaffold(MinecraftClient mc, WorldSchematic sw, Task t) {

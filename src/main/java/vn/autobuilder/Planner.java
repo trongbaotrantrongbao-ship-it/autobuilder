@@ -251,9 +251,15 @@ public final class Planner {
                         double add = ri == 0 || forced != null ? 0 : 0.3;
                         boolean soft = false;
                         if (hyp) {
-                            if (got != null && got.getBlock() != wantBlock) continue;
+                            if (got == null || got.getBlock() != wantBlock) continue;
                             // block cần bám (đuốc, nút...) không được dựa vào giàn giáo: phá giàn là rơi
-                            if (got != null && sws != null && !got.canPlaceAt(sws, target)) continue;
+                            if (sws != null && !got.canPlaceAt(sws, target)) continue;
+                            // giàn giáo chỉ có ý nghĩa nếu đặt lên nó RA ĐÚNG state (hopper/observer... đúng hướng)
+                            List<Property<?>> hd = StateDiff.diffProps(got, want);
+                            if (!hd.isEmpty()) {
+                                if (!StateDiff.softOnly(hd, wantBlock)) continue;
+                                soft = true;
+                            }
                         } else {
                             if (got == null || got.getBlock() != wantBlock) continue;
                             if (!got.canPlaceAt(w, target)) continue;
@@ -321,6 +327,53 @@ public final class Planner {
             }
         }
         return best;
+    }
+
+    private static String dirName(Direction d) {
+        return switch (d) { case UP -> "trên"; case DOWN -> "dưới"; case NORTH -> "bắc"; case SOUTH -> "nam"; case WEST -> "tây"; case EAST -> "đông"; };
+    }
+
+    /** Giải thích vì sao không đặt được block ở target từ vị trí mắt eye: từng hướng kế bên có làm điểm tựa được không. */
+    public static String explain(MinecraftClient mc, Vec3d eye, BlockPos target, BlockState want, Item item) {
+        ClientWorld w = mc.world;
+        ClientPlayerEntity p = mc.player;
+        StringBuilder sb = new StringBuilder();
+        float oy = p.getYaw(), op = p.getPitch();
+        try {
+            for (Direction d : Direction.values()) {
+                BlockPos x = target.offset(d);
+                BlockState xs = w.getBlockState(x);
+                sb.append(sb.length() > 0 ? "; " : "").append(dirName(d)).append(": ");
+                if (xs.isReplaceable() || xs.getCollisionShape(w, x).isEmpty()) { sb.append("trống"); continue; }
+                Direction face = d.getOpposite();
+                boolean inRange = false, vis = false;
+                Vec3d hit = null;
+                for (double a : G) for (double b : G) {
+                    if (vis) break;
+                    Vec3d pt = facePoint(x, face, a, b);
+                    if (eye.distanceTo(pt) > Config.reach) continue;
+                    inRange = true;
+                    if (!outer(eye, pt, face)) continue;
+                    BlockHitResult r = ray(w, p, eye, pt);
+                    if (r != null && r.getBlockPos().equals(x) && r.getSide() == face) { vis = true; hit = r.getPos(); }
+                }
+                if (!inRange) { sb.append("xa quá 4 block"); continue; }
+                if (!vis) { sb.append("không thấy thẳng mặt này"); continue; }
+                float[] rr = rot(eye, hit);
+                p.setYaw(rr[0]); p.setPitch(rr[1]);
+                Block sim = item instanceof BlockItem bi ? bi.getBlock() : want.getBlock();
+                ItemPlacementContext ctx = new ItemPlacementContext(p, Hand.MAIN_HAND, new ItemStack(item), new BlockHitResult(hit, face, x, false));
+                if (!ctx.canPlace()) { sb.append("không đặt được vào ô này"); continue; }
+                BlockState got = sim.getPlacementState(ctx);
+                if (got == null) { sb.append("game không cho đặt"); continue; }
+                List<Property<?>> df = StateDiff.diffProps(got, want);
+                if (df.isEmpty() || StateDiff.softOnly(df, want.getBlock())) sb.append("ĐƯỢC");
+                else { sb.append("ra sai ["); for (Property<?> pr : df) sb.append(pr.getName()).append(' '); sb.append("]"); }
+            }
+        } finally {
+            p.setYaw(oy); p.setPitch(op);
+        }
+        return sb.toString();
     }
 
     // ------------------------------------------------------------------ bấm vào 1 block có sẵn (chỉnh, xô nước, đập)
