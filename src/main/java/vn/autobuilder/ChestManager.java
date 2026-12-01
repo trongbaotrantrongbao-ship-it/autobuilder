@@ -251,7 +251,7 @@ public final class ChestManager {
                 }
                 Util.look(mc, pl.yaw(), pl.pitch());
                 if (++settle <= Math.max(1, Config.aimSettleTicks)) return;     // chờ đầu xoay xong rồi mới mở
-                Util.useBlock(mc, new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), false);
+                Util.useBlock(mc, new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), false);   // cố ý mở rương
                 phase = Phase.OPEN; timer = 0;
             }
             case OPEN -> {

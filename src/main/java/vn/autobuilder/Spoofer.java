@@ -73,8 +73,7 @@ public final class Spoofer {
         if (p == null || mc.interactionManager == null) { queue.clear(); return; }
         for (Pending q : queue) {
             if (q.item() != null) Util.selectNow(mc, q.item());
-            var r = mc.interactionManager.interactBlock(p, Hand.MAIN_HAND, q.hit());
-            if (r.isAccepted()) p.swingHand(Hand.MAIN_HAND);
+            Util.place(mc, q.hit());
         }
         queue.clear();
     }

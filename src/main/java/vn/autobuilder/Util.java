@@ -135,12 +135,22 @@ public final class Util {
      * Bấm đặt block, tạm đặt hướng nhìn của client = (yaw, pitch) để client mô phỏng đúng như server (KHÔNG gửi gói nào thêm).
      * Chỉ dùng khi (yaw, pitch) chính là hướng server đang thấy (Spoofer.sentYaw/sentPitch).
      */
+    /** Bấm đặt block lên 1 block có GUI (hopper, rương, lò...) phải ngồi (sneak) thì mới ĐẶT thay vì mở GUI. */
+    public static boolean needsSneak(MinecraftClient mc, net.minecraft.util.math.BlockPos pos) {
+        return Planner.isInteractive(mc.world.getBlockState(pos));
+    }
+
+    /** Đặt block (kể cả tựa vào block có GUI): tự ngồi khi cần, không bao giờ mở GUI. */
+    public static void place(MinecraftClient mc, BlockHitResult hit) {
+        useBlock(mc, hit, needsSneak(mc, hit.getBlockPos()));
+    }
+
     public static void useBlockAs(MinecraftClient mc, BlockHitResult hit, float yaw, float pitch) {
         ClientPlayerEntity p = mc.player;
         float oy = p.getYaw(), op = p.getPitch();
         p.setYaw(yaw);
         p.setPitch(pitch);
-        useBlock(mc, hit, false);
+        place(mc, hit);
         p.setYaw(oy);
         p.setPitch(op);
     }

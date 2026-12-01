@@ -206,7 +206,7 @@ public final class Planner {
                 boolean hyp = extra.contains(x);
                 BlockState xs = w.getBlockState(x);
                 if (!hyp && unconfirmed.contains(x)) continue;      // block vừa đặt mà server chưa xác nhận: chưa phải điểm tựa thật (có thể là block ma)
-                if (!hyp && (xs.isReplaceable() || xs.getCollisionShape(w, x).isEmpty() || isInteractive(xs))) continue;
+                if (!hyp && (xs.isReplaceable() || xs.getCollisionShape(w, x).isEmpty())) continue;   // block có GUI vẫn dùng làm điểm tựa được (ngồi khi bấm)
                 Direction face = d.getOpposite();
                 if (banned.contains(key(x, face))) continue;
 
@@ -278,6 +278,7 @@ public final class Planner {
                     double score = dh + bonus;
                     if (!hyp) {   // dựa vào block vừa đặt / block của công trình, hạn chế bấm xuống đất có sẵn
                         if (placedSupport.contains(x)) score -= 0.3;
+                        if (isInteractive(xs)) score += 0.4;      // ưu tiên block thường, nhưng hopper hướng vào rương thì phải bấm vào rương
                         // tự nhiên như người chơi: tựa lên mặt TRÊN của block bên dưới trước, rồi tới mặt bên; bấm vào trần (mặt dưới) là cuối cùng
                         if (face == Direction.UP) score -= 0.6;
                         else if (face == Direction.DOWN) score += 1.2;

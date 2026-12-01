@@ -54,7 +54,7 @@ public final class Builder {
         Planner.Found found;
         Planner.Plan last;
         final Set<String> banned = new HashSet<>();
-        int fails, replans;
+        int fails, replans, planWait, waitUntil;
         int deadline;
         int aimSettle;
         BlockState before;
@@ -1151,7 +1151,21 @@ public final class Builder {
         };
     }
 
+    /** Block kế bên vừa đặt (chờ server xác nhận) hoặc Printer đang đặt: chờ vài tick thay vì vội dựng giàn giáo kính. */
+    private boolean waitForSupport(Task t) {
+        if (t.planWait >= 12) return false;
+        boolean pending = Spoofer.busy() || PrinterBridge.active();
+        for (Direction d : Direction.values()) if (recent.containsKey(t.pos.offset(d))) pending = true;
+        if (!pending) return false;
+        t.planWait++;
+        t.waitUntil = tick + 2;
+        return true;
+    }
+
+    public boolean guiSuppressed() { return Config.noGui && enabled && !AutoBuilderMod.CHESTS.busy() && !buyer.busy(); }
+
     private void plan(MinecraftClient mc, WorldSchematic sw, Task t) {
+        if (tick < t.waitUntil) return;
         if (t.item != null && !haveOrBuy(mc, t.item, t)) return;
 
         List<Vec3d> pend = new ArrayList<>();
@@ -1173,6 +1187,7 @@ public final class Builder {
             return;
         }
         // không có cách trực tiếp -> thử giàn giáo làm điểm tựa, rồi dựng cột để leo
+        if (t.kind == Kind.PLACE && !t.scaffold && waitForSupport(t)) return;
         if (t.kind == Kind.PLACE && trySupportScaffold(mc, sw, t)) return;
         if (tryPillar(mc, sw, t)) return;
         if (startEscape(mc, sw)) return;          // có thể đang bị kẹt trên cột / trong hộp kín
@@ -1330,7 +1345,7 @@ public final class Builder {
             t.deadline = tick + Config.ackTicks + 3;
             faceBlock(t.pos);
         }
-        else Util.useBlock(mc, hit, false);
+        else Util.useBlock(mc, hit, t.kind == Kind.PLACE && Util.needsSneak(mc, hit.getBlockPos()));
     }
 
     // ------------------------------------------------------------------ dựng cột
