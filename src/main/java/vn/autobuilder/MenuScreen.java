@@ -277,8 +277,8 @@ public class MenuScreen extends Screen {
 
         toggle(c, x, y, w, "Hiện khung phạm vi trong thế giới", Config.showFrame, v -> Config.showFrame = v);
         y += 18;
-        toggle(c, x, y, w, Config.lockAnchor ? "Tâm vùng: ĐÃ KHÓA (" + Config.anchorX + ", " + Config.anchorY + ", " + Config.anchorZ + ")" : "Tâm vùng: theo người chơi",
-                Config.lockAnchor, v -> { if (v) Region.lockHere(mc); else Config.lockAnchor = false; b.requestScan(mc); });
+        toggle(c, x, y, w, "Quét TOÀN BỘ schematic Litematica (khuyên dùng)", Config.scanWholeSchematic,
+                v -> { Config.scanWholeSchematic = v; b.requestScan(mc); });
         y += 22;
 
         int bw = (w - 8) / 2;

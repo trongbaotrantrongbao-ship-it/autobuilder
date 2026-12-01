@@ -89,6 +89,14 @@ public final class Planner {
 
     private static final double APPROACH_W = 4.0;
 
+    /** Hộp XZ của tầng đang xây {minX, maxX, minZ, maxZ} (Builder cập nhật); null = không giới hạn. */
+    public static int[] workBox;
+
+    public static boolean outsideWork(BlockPos p) {
+        int[] w = workBox;
+        return w != null && (p.getX() < w[0] - 1 || p.getX() > w[1] + 1 || p.getZ() < w[2] - 1 || p.getZ() > w[3] + 1);
+    }
+
     /** Các ô giàn giáo hiện có (Builder cập nhật) – block cần bám không được dựa vào giàn giáo vì sẽ rơi khi phá giàn. */
     public static Set<BlockPos> scaffoldCells = Set.of();
 
@@ -111,24 +119,32 @@ public final class Planner {
         }
 
         Nav nav = new Nav(mc, sw);
+        long deadline = System.nanoTime() + 25_000_000L;      // tối đa ~25ms mỗi lần tìm chỗ đứng: không bao giờ làm đứng hình game
         // pha 1: quanh người chơi; pha 2 (khi mục tiêu ở xa): tìm đường đi bộ tới tận chỗ có block cần đặt
-        int[][] phases = {{8, 600, 90}, {48, 9000, 140}};
+        int[][] phases = {{8, 600, 90}, {40, 3500, 120}};
         for (int[] ph : phases) {
-            if (best != null) break;
-            List<Nav.Node> nodes = nav.reachable(p.getBlockPos(), ph[0], ph[1]);
+            if (best != null || System.nanoTime() > deadline) break;
+            List<Nav.Node> nodes = nav.reachable(p.getBlockPos(), ph[0], ph[1], deadline);
             int checked = 0, feasible = 0;
+            Found inside = null; double insideScore = Double.MAX_VALUE;
             for (Nav.Node n : nodes) {
                 if (n.pos.equals(p.getBlockPos())) continue;
+                if ((checked & 7) == 7 && System.nanoTime() > deadline) break;
                 Vec3d eye = eyeAt(n.pos);
                 if (eye.distanceTo(focus) > Config.reach + 1.2) continue;
                 if (++checked > ph[2]) break;
                 Plan pl = s.solve(eye, feetAt(n.pos));
                 if (pl == null) continue;
-                if (!pick) return new Found(pl, n.path(), n.cost);
-                double sc = n.cost + ap.penalty(eye, focus) * APPROACH_W;
+                double sc = n.cost + (pick ? ap.penalty(eye, focus) * APPROACH_W : 0) + (outsideWork(n.pos) ? 6.0 : 0);
+                if (!pick) {      // chọn trong vài chỗ đứng khả thi đầu tiên, ưu tiên chỗ nằm TRONG vùng xây (đi vào giữa, không đứng rìa)
+                    if (sc < insideScore) { insideScore = sc; inside = new Found(pl, n.path(), n.cost); }
+                    if (++feasible >= 10) break;
+                    continue;
+                }
                 if (sc < bestScore) { bestScore = sc; best = new Found(pl, n.path(), n.cost); }
                 if (++feasible >= 30) break;
             }
+            if (!pick && inside != null) return inside;
         }
         return best;
     }

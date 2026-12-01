@@ -54,14 +54,24 @@ public final class Nav {
         return shape.getMax(Direction.Axis.Y) >= 0.999; // chỉ đứng trên block cao đủ 1.0 (để mắt đúng độ cao)
     }
 
-    private boolean freeOfSchem(BlockPos p) { return sw == null || sw.getBlockState(p).isAir(); }
+    /** Tầng đang xây (Builder cập nhật). Ô nằm TRÊN tầng này chưa cần chừa -> được phép đứng lên block đã đặt để đi vào giữa công trình. */
+    public static int buildLayer = Integer.MIN_VALUE;
+
+    private boolean freeOfSchem(BlockPos p) {
+        if (sw == null) return true;
+        if (buildLayer != Integer.MIN_VALUE && p.getY() > buildLayer) return true;
+        return sw.getBlockState(p).isAir();
+    }
 
     public boolean standable(BlockPos p) {
         return passable(p) && passable(p.up()) && floorOk(p.down()) && freeOfSchem(p) && freeOfSchem(p.up());
     }
 
     /** Các chỗ đứng đi tới được, theo thứ tự gần -> xa. */
-    public List<Node> reachable(BlockPos start, int radius, int maxNodes) {
+    public List<Node> reachable(BlockPos start, int radius, int maxNodes) { return reachable(start, radius, maxNodes, Long.MAX_VALUE); }
+
+    /** deadline = System.nanoTime() tối đa được chạy (tránh treo game khi vùng rộng). */
+    public List<Node> reachable(BlockPos start, int radius, int maxNodes, long deadline) {
         List<Node> out = new ArrayList<>();
         Map<BlockPos, Node> seen = new HashMap<>();
         ArrayDeque<Node> q = new ArrayDeque<>();
@@ -70,7 +80,9 @@ public final class Nav {
         q.add(root);
         out.add(root);
 
+        int guard = 0;
         while (!q.isEmpty() && out.size() < maxNodes) {
+            if ((++guard & 63) == 0 && System.nanoTime() > deadline) break;
             Node cur = q.poll();
             for (Direction d : Direction.Type.HORIZONTAL) {
                 BlockPos n = cur.pos.offset(d);

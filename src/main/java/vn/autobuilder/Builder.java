@@ -102,6 +102,11 @@ public final class Builder {
     private int lookUntil, lookStamp = -1;
     private Set<BlockPos> prevPlace = new HashSet<>();
     private double rejectScore;
+    private boolean layerCheckPending;
+    private int layerCheckedFor = Integer.MIN_VALUE;
+    private List<Cand> lastCollect;
+    private int lastCollectTick = -1;
+    private long tSlowAt;
 
     // chống kẹt
     private boolean wandering;
@@ -225,7 +230,7 @@ public final class Builder {
             buyTries.clear(); unobtainable.clear(); skippedByItem.clear(); rescanIn = 100; cleaningUp = false; cleanTarget = null;
             deferred.clear(); curLayer = Integer.MIN_VALUE; layerLeft = 0; layerRound = 0; restockItem = null; restockBusy = false;
             skippedPos.clear(); recent.clear(); recentKey.clear(); fastFails.clear(); fastBanned.clear(); escaping = false; escapeCount = 0; cleanFinal = false; cleanedForLayer = Integer.MIN_VALUE;
-            refYaw = mc.player.getYaw();
+            refYaw = mc.player.getYaw(); layerCheckPending = false; layerCheckedFor = Integer.MIN_VALUE; lastCollectTick = -1; Planner.workBox = null;
             placedPos.clear(); fixTries.clear(); chestTried.clear(); wandering = false; lastPlaced = -1; lastProgress = tick;
             digFails.clear(); digDone.clear(); lastKey.clear(); badKeys.clear(); strictReal.clear(); wrongDig.clear(); giveUp.clear();
             PrinterBridge.apply(true); reviveRounds = 0; finished = false; idleWait = false; endChecked = false; waitFinal = false; lookPoint = null; mover.lockYaw = false;
@@ -258,12 +263,29 @@ public final class Builder {
     // ------------------------------------------------------------------ tick
 
     public void onTick(MinecraftClient mc) {
+        long t0 = System.nanoTime();
+        onTick0(mc);
+        long ms = (System.nanoTime() - t0) / 1_000_000L;
+        if (enabled && ms > 80 && tick - tSlowAt > 200) {     // chẩn đoán FPS: báo khi 1 tick của mod quá nặng
+            tSlowAt = tick;
+            Util.chat(mc, "§eMod vừa chạy nặng " + ms + "ms trong 1 tick (" + diag + ").");
+        }
+    }
+
+    private String diag = "";
+
+    private void onTick0(MinecraftClient mc) {
         if (mc.player == null || mc.world == null || mc.interactionManager == null) return;
+        Nav.buildLayer = enabled ? curLayer : Integer.MIN_VALUE;
 
         WorldSchematic sw = SchematicWorldHandler.getSchematicWorld();
         if (scanner.st == Scanner.St.RUNNING) {
             if (sw == null) scanner.st = Scanner.St.IDLE;
-            else scanner.tick(mc, sw, (long) Math.max(1, enabled ? Config.scanMsPerTick / 2 : Config.scanMsPerTick) * 1_000_000L);
+            else {
+                int ms = !enabled || waitFinal || layerCheckPending ? Config.scanMsPerTick : Math.max(1, Math.min(6, Config.scanMsPerTick / 2));
+                scanner.tick(mc, sw, (long) ms * 1_000_000L);
+                diag = "quét";
+            }
         }
         if (scanner.consumeFresh()) {
             if (enabled) targets = new ArrayList<>(scanner.found);
@@ -291,14 +313,18 @@ public final class Builder {
         detectSetback(mc);
         headStep(mc);
         mover.tick(mc);
-        if (--rescanIn <= 0 && scanner.st != Scanner.St.RUNNING) { scanner.startQuick(mc); rescanIn = 200; }
+        if (--rescanIn <= 0 && scanner.st != Scanner.St.RUNNING) { scanner.startQuick(mc); rescanIn = 300; }
         if (tick % 20 == 0) recoverItems(mc);
         verifyRecent(mc, sw);
-        if (tick % 10 == 0) updateProgress(mc, sw);
+        if (tick % 40 == 0) { diag = "tiến độ"; updateProgress(mc, sw); }
 
         if (waitFinal) {                              // đang quét kiểm tra lần cuối trước khi báo hoàn thành
             if (scanner.st == Scanner.St.RUNNING) { Util.status(mc, "Quét kiểm tra lần cuối..."); return; }
             waitFinal = false;
+        }
+        if (layerCheckPending) {                      // quét lại toàn bộ block ảo trước khi lên tầng: không để sót block ở tầng dưới
+            if (scanner.st == Scanner.St.RUNNING) { Util.status(mc, "Tầng Y=" + curLayer + " xong – quét kiểm tra 100% " + (int) (scanner.progress() * 100) + "%"); return; }
+            layerCheckPending = false;
         }
 
         if (wandering) { if (mover.busy()) return; wandering = false; mover.stop(mc); }
@@ -310,12 +336,15 @@ public final class Builder {
         // vừa đi vừa đặt: mỗi tick đặt mọi block trong tầm với, kể cả khi đang di chuyển tới chỗ khác
         Task curTask = stack.peek();
         if ((Config.fastMode || PrinterBridge.active()) && tick >= nextBurstTick && tick >= burstPauseUntil && (curTask == null || curTask.phase == Phase.MOVE || curTask.phase == Phase.PLAN)) {
+            diag = "đặt nhanh";
             int n = fastBurst(mc, sw);
-            if (n > 0) { nextBurstTick = tick + Config.fastDelayTicks; if (curTask == null) return; }
+            if (n > 0) { nextBurstTick = tick + Config.fastDelayTicks; lastCollectTick = -1; if (curTask == null) return; }
+            else if (PrinterBridge.active()) nextBurstTick = tick + 2;   // Printer lo việc đặt: chỉ cần canh đầu, không quét lại mỗi tick
             if (cleaningUp || escaping) { stack.clear(); return; }
         }
         if (stack.isEmpty()) {
             if (tick < nextActionTick) return;       // delay giữa các block do người dùng chỉnh
+            diag = "chọn việc";
             Task t = pickTask(mc, sw);
             if (t == null) {
                 focus = null;
@@ -330,6 +359,7 @@ public final class Builder {
             if (finished) { finished = false; reviveRounds = 0; Util.chat(mc, "Có việc mới – mod tự làm tiếp."); }
             stack.push(t);
         }
+        diag = "lập kế hoạch/đi";
         runTask(mc, sw, stack.peek());
     }
 
@@ -376,7 +406,7 @@ public final class Builder {
 
         Nav nav = new Nav(mc, sw);
         List<Nav.Node> far = new ArrayList<>();
-        for (Nav.Node n : nav.reachable(mc.player.getBlockPos(), 10, 400)) if (n.cost >= 3 && n.cost <= 9) far.add(n);
+        for (Nav.Node n : nav.reachable(mc.player.getBlockPos(), 10, 400, System.nanoTime() + 10_000_000L)) if (n.cost >= 3 && n.cost <= 9 && !Planner.outsideWork(n.pos)) far.add(n);
         if (far.isEmpty()) return;
         Nav.Node n = far.get(rng.nextInt(far.size()));
         mover.follow(n.path());
@@ -772,6 +802,14 @@ public final class Builder {
 
     /** Danh sách việc của tầng thấp nhất còn việc (null = hết việc, hoặc đang dọn giàn giáo giữa tầng). */
     private List<Cand> collect(MinecraftClient mc, WorldSchematic sw) {
+        if (lastCollectTick == tick && lastCollect != null) return lastCollect;   // 1 tick chỉ quét 1 lần
+        List<Cand> r = collect0(mc, sw);
+        lastCollect = r;
+        lastCollectTick = r == null ? -1 : tick;
+        return r;
+    }
+
+    private List<Cand> collect0(MinecraftClient mc, WorldSchematic sw) {
         ClientWorld w = mc.world;
 
         for (int attempt = 0; attempt < 2; attempt++) {
@@ -840,6 +878,15 @@ public final class Builder {
             }
             if (layer == null) { curLayer = Integer.MIN_VALUE; layerLeft = 0; return null; }   // xong hết
             if (layer != curLayer) {
+                // lên tầng cao hơn: quét lại TOÀN BỘ block ảo một lần để chắc chắn tầng dưới không còn sót block nào
+                if (curLayer != Integer.MIN_VALUE && layer > curLayer && layerCheckedFor != curLayer) {
+                    layerCheckedFor = curLayer;
+                    layerCheckPending = true;
+                    scanner.startQuick(mc);
+                    idleWait = true;
+                    Util.chat(mc, "Tầng Y=" + curLayer + " đã xong – quét lại toàn bộ block ảo để chắc chắn không sót, rồi mới lên tầng Y=" + layer + ".");
+                    return null;
+                }
                 // sang tầng mới: phá hết giàn giáo của tầng trước cho gọn (tự tìm đường thoát nếu bị kẹt)
                 if (curLayer != Integer.MIN_VALUE && !scaffolds.isEmpty() && cleanedForLayer != layer) {
                     cleanedForLayer = layer;
@@ -880,7 +927,7 @@ public final class Builder {
             case PLACE -> {
                 ItemStack pick = schem.getPickStack(sw, best, false);
                 Item item = pick.isEmpty() ? schem.getBlock().asItem() : pick.getItem();
-                if (item == Items.AIR) { blacklist.add(best); return pickTask(mc, sw); }
+                if (item == Items.AIR) { blacklist.add(best); lastCollectTick = -1; return pickTask(mc, sw); }
                 t.kind = Kind.PLACE; t.item = item;
             }
             case PLACE_SLAB -> {
@@ -916,6 +963,7 @@ public final class Builder {
         if (minX == Integer.MAX_VALUE) { minX = maxX = minZ = maxZ = 0; }
         Vec3d pp = Util.pos(mc.player);
         sweepMinZ = minZ; sweepMaxZ = maxZ;
+        Planner.workBox = new int[]{minX, maxX, minZ, maxZ};
         sweepZFlip = Math.abs(pp.z - maxZ) < Math.abs(pp.z - minZ);
         sweepXFlip = Math.abs(pp.x - maxX) < Math.abs(pp.x - minX);
     }
@@ -1041,6 +1089,7 @@ public final class Builder {
         }
         int n = targetFails.merge(t.pos, 1, Integer::sum);
         stack.clear();
+        nextActionTick = Math.max(nextActionTick, tick + 4);     // lỗi liên tiếp không được làm mod chạy tìm đường nặng mỗi tick
         if (n >= Math.max(1, Config.layerRetries)) {
             blacklist.add(t.pos);
             giveUp.add(t.pos);             // cuối cùng sẽ thử lại một lần nữa

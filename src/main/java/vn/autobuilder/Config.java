@@ -18,6 +18,7 @@ public final class Config {
     public static int scanRadius = 32;        // nửa cạnh vùng quét (X/Z)
     public static int scanUp = 24;            // quét lên trên bao nhiêu block
     public static int scanDown = 8;           // quét xuống dưới bao nhiêu block
+    public static boolean scanWholeSchematic = true; // quét TOÀN BỘ vùng schematic của Litematica (không phụ thuộc vị trí người chơi)
     public static boolean lockAnchor = false; // khóa tâm vùng quét tại một điểm
     public static int anchorX = 0, anchorY = 64, anchorZ = 0;
     public static boolean showFrame = true;   // hiện khung phạm vi trong thế giới
