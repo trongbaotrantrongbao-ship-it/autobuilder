@@ -92,6 +92,14 @@ public final class Planner {
     /** Hộp XZ của tầng đang xây {minX, maxX, minZ, maxZ} (Builder cập nhật); null = không giới hạn. */
     public static int[] workBox;
 
+    /** Khoảng cách ngang tới tâm vùng xây (đứng gần giữa tiện đặt hơn, đỡ phải đi vòng rìa). */
+    public static double centerDist(BlockPos p) {
+        int[] w = workBox;
+        if (w == null) return 0;
+        double cx = (w[0] + w[1]) / 2.0, cz = (w[2] + w[3]) / 2.0;
+        return Math.min(40, Math.hypot(p.getX() - cx, p.getZ() - cz));
+    }
+
     public static boolean outsideWork(BlockPos p) {
         int[] w = workBox;
         return w != null && (p.getX() < w[0] - 1 || p.getX() > w[1] + 1 || p.getZ() < w[2] - 1 || p.getZ() > w[3] + 1);
@@ -135,10 +143,10 @@ public final class Planner {
                 if (++checked > ph[2]) break;
                 Plan pl = s.solve(eye, feetAt(n.pos));
                 if (pl == null) continue;
-                double sc = n.cost + (pick ? ap.penalty(eye, focus) * APPROACH_W : 0) + (outsideWork(n.pos) ? 6.0 : 0);
+                double sc = n.cost * 0.7 + (pick ? ap.penalty(eye, focus) * APPROACH_W : 0) + (outsideWork(n.pos) ? 6.0 : 0) + centerDist(n.pos) * 0.35 - (n.pos.getY() > p.getBlockPos().getY() ? 0.5 : 0);
                 if (!pick) {      // chọn trong vài chỗ đứng khả thi đầu tiên, ưu tiên chỗ nằm TRONG vùng xây (đi vào giữa, không đứng rìa)
                     if (sc < insideScore) { insideScore = sc; inside = new Found(pl, n.path(), n.cost); }
-                    if (++feasible >= 10) break;
+                    if (++feasible >= 16) break;
                     continue;
                 }
                 if (sc < bestScore) { bestScore = sc; best = new Found(pl, n.path(), n.cost); }
@@ -267,6 +275,33 @@ public final class Planner {
         } finally {
             p.setYaw(oldYaw);
             p.setPitch(oldPitch);
+        }
+        return best;
+    }
+
+    /** Đổ nước nguồn vào ô target bằng xô: bấm vào mặt của block đặc kế bên (nhìn thấy thẳng, trong tầm), hướng nhìn THẬT. */
+    public static Plan solveWater(MinecraftClient mc, Vec3d eye, Vec3d feet, BlockPos target, Set<String> banned) {
+        ClientWorld w = mc.world;
+        ClientPlayerEntity p = mc.player;
+        Plan best = null;
+        double bestD = Double.MAX_VALUE;
+        for (Direction d : Direction.values()) {
+            BlockPos x = target.offset(d);
+            BlockState xs = w.getBlockState(x);
+            if (xs.isReplaceable() || xs.getCollisionShape(w, x).isEmpty() || xs.getBlock() instanceof FluidFillable) continue;
+            Direction face = d.getOpposite();
+            if (banned.contains(key(x, face))) continue;
+            for (double a : G) for (double b : G) {
+                Vec3d pt = facePoint(x, face, a, b);
+                if (eye.distanceTo(pt) > Config.reach || !outer(eye, pt, face)) continue;
+                BlockHitResult r = ray(w, p, eye, pt);
+                if (r == null || !r.getBlockPos().equals(x) || r.getSide() != face) continue;
+                double dh = eye.distanceTo(r.getPos());
+                if (dh > Config.reach || dh >= bestD) continue;
+                float[] rot = rot(eye, r.getPos());
+                bestD = dh;
+                best = new Plan(eye, x, face, r.getPos(), rot[0], rot[1]);
+            }
         }
         return best;
     }

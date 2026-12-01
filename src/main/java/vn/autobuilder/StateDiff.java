@@ -20,6 +20,7 @@ public final class StateDiff {
         PLACE_SLAB,    // slab đôi: cần đặt thêm nửa còn lại
         ADJUST,        // chỉnh bằng chuột phải (repeater, comparator, note block, trapdoor, fence gate)
         WATERLOG,      // cần đổ nước vào block
+        WATER,         // schematic có khối nước nguồn: đặt bằng xô nước
         BLOCKED,       // có block sai chỗ / trạng thái không sửa được -> bỏ qua
         SKIP           // không xử lý (không khí, chất lỏng, nửa trên của block 2 ô...)
     }
@@ -85,8 +86,20 @@ public final class StateDiff {
         return s.contains(Properties.BED_PART) && s.get(Properties.BED_PART) == BedPart.HEAD;
     }
 
+    public static boolean isStillWater(BlockState s) {
+        var f = s.getFluidState();
+        return f.isStill() && f.isIn(net.minecraft.registry.tag.FluidTags.WATER);
+    }
+
     public static Act diff(BlockState world, BlockState schem) {
-        if (schem.isAir() || schem.getBlock() instanceof FluidBlock) return Act.SKIP;
+        if (schem.getBlock() instanceof FluidBlock) {
+            if (schem.isOf(Blocks.WATER) && schem.get(FluidBlock.LEVEL) == 0) {
+                if (isStillWater(world)) return Act.DONE;
+                if (world.isReplaceable()) return Act.WATER;
+            }
+            return Act.SKIP;
+        }
+        if (schem.isAir()) return Act.SKIP;
         if (isDependentHalf(schem) && world.getBlock() != schem.getBlock()) return Act.SKIP;
 
         if (world.getBlock() == schem.getBlock()) {

@@ -53,6 +53,7 @@ public final class Config {
     public static boolean rotateHead = true;  // xoay đầu thật theo hướng đặt
     public static boolean usePrinter = true;  // nếu đã cài Litematica Printer: để nó lo việc đặt block
     public static boolean headFollow = true;  // sau mỗi block vừa đặt, đầu xoay mượt về phía block đó (cả khi đặt nhanh / vừa đi)
+    public static boolean sneakEdge = true;   // tự ngồi (sneak) khi đứng/đi gần mép để không bị rơi
     public static boolean autoMove = true;    // tự đi tới block cần đặt
     public static boolean autoBuy = true;     // tự mua đồ thiếu qua /ah (sau khi đã đồng ý báo giá)
     public static double reach = 4.0;          // tối đa 4 block (không đặt xa hơn)

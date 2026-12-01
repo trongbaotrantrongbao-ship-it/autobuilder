@@ -37,6 +37,12 @@ public final class Mover {
         return path.subList(Math.max(0, idx - 1), Math.min(path.size(), idx + n));
     }
 
+    /** Waypoint kế tiếp thấp hơn chỗ đang đứng (đang bước xuống) -> không được ngồi, kẻo bị chặn ở mép. */
+    public boolean descending(ClientPlayerEntity p) {
+        if (!busy()) return false;
+        return path.get(Math.min(idx, path.size() - 1)).getY() < p.getBlockPos().getY();
+    }
+
     public void stop(MinecraftClient mc) {
         path = null;
         arrived = failed = false;

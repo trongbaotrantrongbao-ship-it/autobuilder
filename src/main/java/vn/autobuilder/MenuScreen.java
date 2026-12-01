@@ -207,7 +207,7 @@ public class MenuScreen extends Screen {
         toggle(c, x, y, w, "Sửa block sai: đào bỏ rồi đặt lại", Config.fixWrong, v -> Config.fixWrong = v); y += 20;
         toggle(c, x, y, w, "Viền đỏ quanh block sai", Config.showWrong, v -> Config.showWrong = v); y += 20;
         toggle(c, x, y, w, "Giàn giáo bằng kính (nếu có)", Config.scaffoldGlass, v -> Config.scaffoldGlass = v); y += 24;
-        line(c, x, y, "Tắt thông báo chat vẫn giữ dòng trạng thái và tiến độ trong menu.", MUTED);
+        toggle(c, x, y, w, "Tự ngồi (sneak) gần mép để không rơi", Config.sneakEdge, v -> Config.sneakEdge = v);
     }
 
     // ----------------------------------------------------------------- tab Tốc độ

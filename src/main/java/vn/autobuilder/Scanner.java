@@ -127,7 +127,7 @@ public final class Scanner {
     }
 
     private void countNeeds(WorldSchematic sw, BlockPos pos, BlockState s, BlockState worldState, StateDiff.Act a) {
-        if (a == StateDiff.Act.WATERLOG) { add(Items.WATER_BUCKET, 1); return; }
+        if (a == StateDiff.Act.WATERLOG || a == StateDiff.Act.WATER) { add(Items.WATER_BUCKET, 1); return; }
         if (a == StateDiff.Act.ADJUST) return;
         ItemStack pick = s.getPickStack(sw, pos, false);
         Item item = pick.isEmpty() ? s.getBlock().asItem() : pick.getItem();

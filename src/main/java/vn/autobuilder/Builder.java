@@ -39,7 +39,7 @@ public final class Builder {
 
     public BlockPos focus;
 
-    private enum Kind { PLACE, CLICK, BUCKET }
+    private enum Kind { PLACE, CLICK, BUCKET, WATER }
     private enum Phase { PLAN, MOVE, AIM, VERIFY, PILLAR }
 
     private static final class Task {
@@ -242,6 +242,7 @@ public final class Builder {
             AutoBuilderMod.CHESTS.cancel(mc);
             wandering = false;
             PrinterBridge.apply(false);
+            if (sneakHeld) { mc.options.sneakKey.setPressed(false); sneakHeld = false; }
             lookPoint = null;
             mover.lockYaw = false;
             mover.stop(mc);
@@ -273,6 +274,28 @@ public final class Builder {
     }
 
     private String diag = "";
+    private boolean sneakHeld;
+
+    /** Ngồi (sneak) khi đứng/đi gần mép không có sàn để không rơi; không ngồi khi đang cố ý bước xuống, dựng cột hay thoát kẹt. */
+    private void edgeSneak(MinecraftClient mc) {
+        boolean want = false;
+        ClientPlayerEntity p = mc.player;
+        Task top = stack.peek();
+        if (Config.sneakEdge && enabled && !escaping && !cleaningUp && p.isOnGround() && !p.isTouchingWater()
+                && (top == null || top.phase != Phase.PILLAR) && !mover.descending(p)) {
+            ClientWorld w = mc.world;
+            outer:
+            for (double dx = -0.65; dx <= 0.65; dx += 0.65) for (double dz = -0.65; dz <= 0.65; dz += 0.65) {
+                BlockPos below = BlockPos.ofFloored(p.getX() + dx, p.getY() - 0.5, p.getZ() + dz);
+                if (w.getBlockState(below).getCollisionShape(w, below).isEmpty()
+                        && w.getBlockState(below.down()).getCollisionShape(w, below.down()).isEmpty()) { want = true; break outer; }
+            }
+        }
+        if (want != sneakHeld) {
+            mc.options.sneakKey.setPressed(want);
+            sneakHeld = want;
+        }
+    }
 
     private void onTick0(MinecraftClient mc) {
         if (mc.player == null || mc.world == null || mc.interactionManager == null) return;
@@ -313,6 +336,7 @@ public final class Builder {
         detectSetback(mc);
         headStep(mc);
         mover.tick(mc);
+        edgeSneak(mc);
         if (--rescanIn <= 0 && scanner.st != Scanner.St.RUNNING) { scanner.startQuick(mc); rescanIn = 300; }
         if (tick % 20 == 0) recoverItems(mc);
         verifyRecent(mc, sw);
@@ -863,7 +887,7 @@ public final class Builder {
                 }
                 if (layer == null) layer = pos.getY();
                 if (deferred.contains(pos)) { hadDeferred = true; layerLeft++; continue; }
-                int prio = (act == StateDiff.Act.PLACE || act == StateDiff.Act.PLACE_SLAB)
+                int prio = act == StateDiff.Act.WATER ? 2 : (act == StateDiff.Act.PLACE || act == StateDiff.Act.PLACE_SLAB)
                         && !schem.getCollisionShape(sw, pos).isEmpty() ? 0 : 1;
                 cands.add(new Cand(pos, act, prio));
             }
@@ -938,6 +962,7 @@ public final class Builder {
             }
             case ADJUST -> { t.kind = Kind.CLICK; t.item = null; }
             case WATERLOG -> { t.kind = Kind.BUCKET; t.item = Items.WATER_BUCKET; }
+            case WATER -> { t.kind = Kind.WATER; t.item = Items.WATER_BUCKET; }
             default -> { return null; }
         }
         return t;
@@ -1043,6 +1068,7 @@ public final class Builder {
             case PLACE -> t.scaffold ? ws.getBlock() == t.want.getBlock() : ws.getBlock() == schem.getBlock();
             case CLICK -> t.before != null && !ws.equals(t.before);
             case BUCKET -> StateDiff.diff(ws, schem) == StateDiff.Act.DONE;
+            case WATER -> StateDiff.isStillWater(ws);
         };
     }
 
@@ -1051,6 +1077,7 @@ public final class Builder {
             Block expected = t.scaffold ? t.want.getBlock() : sw.getBlockState(t.pos).getBlock();
             return !ws.isReplaceable() && ws.getBlock() != expected;
         }
+        if (t.kind == Kind.WATER) return !ws.isReplaceable() && !StateDiff.isStillWater(ws);
         return ws.getBlock() != sw.getBlockState(t.pos).getBlock();
     }
 
@@ -1108,6 +1135,7 @@ public final class Builder {
             case PLACE -> (eye, feet) -> Planner.solvePlace(mc, eye, feet, t.pos, t.want, t.item, extra, t.banned);
             case CLICK -> (eye, feet) -> Planner.solveClick(mc, eye, feet, t.pos, t.needFace, t.banned);
             case BUCKET -> (eye, feet) -> Planner.solveClick(mc, eye, feet, t.pos, null, t.banned);
+            case WATER -> (eye, feet) -> Planner.solveWater(mc, eye, feet, t.pos, t.banned);
         };
     }
 
@@ -1272,7 +1300,7 @@ public final class Builder {
         t.deadline = tick + Config.ackTicks;
         t.phase = Phase.VERIFY;
         BlockHitResult hit = new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false);
-        if (t.kind == Kind.BUCKET) Util.useItem(mc);
+        if (t.kind == Kind.BUCKET || t.kind == Kind.WATER) Util.useItem(mc);
         else if (spoof) {
             Spoofer.arm(pl.yaw(), pl.pitch());                 // hướng ảo đi cùng gói di chuyển kế tiếp, bấm đặt ngay sau đó
             Spoofer.add(hit, t.item);
@@ -1400,7 +1428,7 @@ public final class Builder {
             BlockState s = sw.getBlockState(pos);
             StateDiff.Act a = StateDiff.diff(mc.world.getBlockState(pos), s);
             if (item == Items.WATER_BUCKET) {
-                if (a == StateDiff.Act.WATERLOG
+                if (a == StateDiff.Act.WATERLOG || a == StateDiff.Act.WATER
                         || (a == StateDiff.Act.PLACE && s.contains(Properties.WATERLOGGED) && s.get(Properties.WATERLOGGED))) n++;
                 continue;
             }
