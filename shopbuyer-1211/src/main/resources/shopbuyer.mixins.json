@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "vn.shopbuyer.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["ClientPlayNetworkHandlerMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
