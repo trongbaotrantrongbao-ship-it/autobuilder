@@ -16,6 +16,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Một lượt mua đầy kho cho 1 module. Chạy hoàn toàn theo GÓI MẠNG (trên luồng mạng, không chờ tick/khung hình):
@@ -26,7 +29,7 @@ public final class ShopRun {
 
     public static volatile ShopRun cur;
 
-    static final int CHUNK = 6;                 // số lượt mua gửi dồn mỗi đợt
+    private static final ScheduledExecutorService SCHED = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "shopbuyer"); t.setDaemon(true); return t; });
     static final int STACK = 64;
     static final long STALL_MS = 700, BURST_STALL_MS = 450, TOTAL_MS = 15000;
 
@@ -66,7 +69,20 @@ public final class ShopRun {
         ShopRun r = new ShopRun(m, cap, count(mc, m));
         cur = r;
         say(mc, "Mua " + cap + " " + m.label + " (đầy kho)...");
-        mc.getNetworkHandler().sendChatCommand("shop");
+        r.sendShop(mc);
+    }
+
+    /** Gõ /shop (sau độ trễ khởi động nếu có). */
+    private void sendShop(MinecraftClient mc) {
+        lastProgress = System.currentTimeMillis() + ShopConfig.startDelayMs;
+        Runnable go = () -> mc.execute(() -> {
+            if (cur == this && mc.getNetworkHandler() != null) {
+                lastProgress = System.currentTimeMillis();
+                mc.getNetworkHandler().sendChatCommand("shop");
+            }
+        });
+        if (ShopConfig.startDelayMs > 0) SCHED.schedule(go, ShopConfig.startDelayMs, TimeUnit.MILLISECONDS);
+        else go.run();
     }
 
     public static void stop(MinecraftClient mc, String why) {
@@ -113,10 +129,18 @@ public final class ShopRun {
         String t = titles.getOrDefault(syncId, "");
         int box = contents.size() - 36;
         if (box <= 0) return true;
-        if (t.startsWith("mua")) buy(syncId, contents, box);
-        else if (t.contains("gear")) gear(syncId, contents, box);
-        else if (t.contains("shop")) menu(syncId, contents, box);
-        else fail("Menu lạ \"" + t + "\" – dừng. " + dump(contents, box));
+        Runnable act = () -> {
+            try {
+                if (t.startsWith("mua")) buy(syncId, contents, box);
+                else if (t.contains("gear")) gear(syncId, contents, box);
+                else if (t.contains("shop")) menu(syncId, contents, box);
+                else fail("Menu lạ \"" + t + "\" – dừng. " + dump(contents, box));
+            } catch (Throwable e) { fail("Lỗi: " + e); }
+        };
+        if (ShopConfig.delayMs > 0) {
+            SCHED.schedule(() -> { synchronized (this) { if (!finished && cur == this) { lastProgress = System.currentTimeMillis(); act.run(); } } },
+                    ShopConfig.delayMs, TimeUnit.MILLISECONDS);
+        } else act.run();
         return true;
     }
 
@@ -135,8 +159,8 @@ public final class ShopRun {
         if (s < 0) { fail("Không thấy " + mod.label + " trong SHOP->GEAR. " + dump(c, box)); return; }
         itemSlot = s;
         // đã học xong vị trí nút -> gửi dồn nhiều lượt mua
-        if (qtySlots != null && confirmSlot >= 0 && learnedQ == STACK && remaining >= STACK) {
-            int n = Math.min(CHUNK, remaining / STACK);
+        if (ShopConfig.chunk > 1 && qtySlots != null && confirmSlot >= 0 && learnedQ == STACK && remaining >= STACK) {
+            int n = Math.min(ShopConfig.chunk, remaining / STACK);
             int g = sync;
             for (int i = 0; i < n; i++) {
                 int b = next(g);
@@ -217,7 +241,7 @@ public final class ShopRun {
             r.round = round + 1;
             cur = r;
             say(mc, "Còn thiếu " + cap + " – mua tiếp...");
-            mc.getNetworkHandler().sendChatCommand("shop");
+            r.sendShop(mc);
             return;
         }
         cur = null;
@@ -228,7 +252,7 @@ public final class ShopRun {
         if (finished || cur != this) return;
         long now = System.currentTimeMillis();
         if (now - started > TOTAL_MS) { stop(mc, "§cQuá giờ – dừng mua."); return; }
-        long lim = burstExpect != -1 ? BURST_STALL_MS : STALL_MS;
+        long lim = (burstExpect != -1 ? BURST_STALL_MS : STALL_MS) + 3L * ShopConfig.delayMs;
         if (now - lastProgress < lim) return;
         lastProgress = now;
         if (++retries > 4) { stop(mc, "§cServer không phản hồi menu mua – dừng."); return; }
@@ -237,7 +261,7 @@ public final class ShopRun {
         remaining = Math.max(0, capacity(mc, mod) - 0);
         int s = lastSync;
         if (s > 0 && !lastContents.isEmpty()) { acted.remove(s); handle(s, lastRev, lastContents); }
-        else mc.getNetworkHandler().sendChatCommand("shop");
+        else sendShop(mc);
     }
 
     // ---------------------------------------------------------------- tiện ích

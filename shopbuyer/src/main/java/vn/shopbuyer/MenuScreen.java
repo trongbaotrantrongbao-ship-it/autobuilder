@@ -6,7 +6,9 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
+import net.minecraft.client.gui.widget.SliderWidget;
 import org.lwjgl.glfw.GLFW;
+import java.util.function.IntConsumer;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -43,10 +45,34 @@ public class MenuScreen extends Screen {
                     .dimensions(x0 + 2 * (w + gap), y + 12, w, 20).build());
             y += 44;
         }
+        labels.add(new Object[]{"Tốc độ (kéo thanh): độ trễ mỗi bước / số lượt gửi dồn / trễ trước /shop", x0, y});
+        int w2 = (w * 3 + gap * 2 - 2 * gap) / 3;
+        addDrawableChild(new Slide(x0, y + 12, w2, "Trễ bước", 0, 500, ShopConfig.delayMs, " ms", v -> ShopConfig.delayMs = v));
+        addDrawableChild(new Slide(x0 + w2 + gap, y + 12, w2, "Gửi dồn", 1, 12, ShopConfig.chunk, " lượt", v -> ShopConfig.chunk = v));
+        addDrawableChild(new Slide(x0 + 2 * (w2 + gap), y + 12, w2, "Trễ /shop", 0, 2000, ShopConfig.startDelayMs, " ms", v -> ShopConfig.startDelayMs = v));
+        y += 44;
         labels.add(new Object[]{"Phím dừng mua / Phím mở menu này", x0, y});
         keyButtons.put(cancel, addDrawableChild(ButtonWidget.builder(keyText(cancel), b -> listen(cancel)).dimensions(x0, y + 12, w, 20).build()));
         keyButtons.put(menuKey, addDrawableChild(ButtonWidget.builder(keyText(menuKey), b -> listen(menuKey)).dimensions(x0 + w + gap, y + 12, w, 20).build()));
         addDrawableChild(ButtonWidget.builder(Text.literal("Xong"), b -> close()).dimensions(x0 + 2 * (w + gap), y + 12, w, 20).build());
+    }
+
+    private static class Slide extends SliderWidget {
+        private final String name, unit;
+        private final int min, max;
+        private final IntConsumer set;
+
+        Slide(int x, int y, int w, String name, int min, int max, int val, String unit, IntConsumer set) {
+            super(x, y, w, 20, Text.empty(), (val - min) / (double) (max - min));
+            this.name = name; this.unit = unit; this.min = min; this.max = max; this.set = set;
+            updateMessage();
+        }
+
+        private int val() { return min + (int) Math.round(value * (max - min)); }
+
+        @Override protected void updateMessage() { setMessage(Text.literal(name + ": " + val() + unit)); }
+
+        @Override protected void applyValue() { set.accept(val()); ShopConfig.save(); }
     }
 
     private Text keyText(KeyBinding kb) {
