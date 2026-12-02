@@ -2,6 +2,9 @@ name: Build mod
 
 on:
   push:
+    paths-ignore:
+      - 'shopbuyer/**'
+      - '.github/workflows/shopbuyer.yml'
   workflow_dispatch:
 
 permissions:

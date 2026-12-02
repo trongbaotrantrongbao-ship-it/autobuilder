@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "shopbuyer",
+  "version": "${version}",
+  "name": "ShopBuyer",
+  "description": "Mua siêu nhanh từ /shop: totem, end crystal, obsidian. Mỗi món là một module có phím riêng.",
+  "authors": ["Claude"],
+  "license": "CC0-1.0",
+  "environment": "client",
+  "entrypoints": { "client": ["vn.shopbuyer.ShopBuyerMod"] },
+  "mixins": ["shopbuyer.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.5",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

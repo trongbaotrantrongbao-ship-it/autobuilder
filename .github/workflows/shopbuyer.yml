@@ -1,0 +1,68 @@
+name: Build ShopBuyer (1.21.5)
+
+on:
+  push:
+    paths:
+      - 'shopbuyer/**'
+      - '.github/workflows/shopbuyer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shopbuyer
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.5.0
+
+      - name: Resolve Yarn / Loader / Fabric API for 1.21.5
+        run: |
+          MC=1.21.5
+          yarn=$(curl -s "https://meta.fabricmc.net/v2/versions/yarn/$MC" | jq -r '.[0].version')
+          loader=$(curl -s "https://meta.fabricmc.net/v2/versions/loader" | jq -r '[.[]|select(.stable)][0].version')
+          fapi=$(curl -s "https://api.modrinth.com/v2/project/fabric-api/version?game_versions=%5B%22$MC%22%5D&loaders=%5B%22fabric%22%5D" | jq -r '.[0].version_number')
+          echo "yarn=$yarn loader=$loader fabric-api=$fapi"
+          sed -i "s|^yarn_mappings=.*|yarn_mappings=$yarn|; s|^loader_version=.*|loader_version=$loader|; s|^fabric_version=.*|fabric_version=$fapi|" gradle.properties
+          cat gradle.properties
+
+      - name: Build
+        run: gradle build --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shopbuyer-jar
+          path: shopbuyer/build/libs/*.jar
+
+      - name: API dump (debug)
+        if: always()
+        continue-on-error: true
+        run: |
+          set +e
+          MJ=$(find ~/.gradle -path "*minecraftMaven*" -name "*.jar" | grep -v sources | grep "minecraft-merged/1.21.5" | head -1)
+          echo "jar=$MJ"
+          for c in net.minecraft.network.packet.c2s.play.ClickSlotC2SPacket net.minecraft.screen.sync.ItemStackHash net.minecraft.network.packet.s2c.play.InventoryS2CPacket net.minecraft.network.packet.s2c.play.OpenScreenS2CPacket; do
+            echo "--- $c"; javap -public -cp "$MJ" $c | grep -vE "^Compiled"
+          done
+
+      - name: Publish jar to Releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="shop-${{ github.run_number }}"
+          gh release create "$tag" build/libs/shopbuyer-*.jar \
+            --title "ShopBuyer build ${{ github.run_number }}" \
+            --notes "ShopBuyer cho Minecraft 1.21.5 (Fabric). Cần Fabric API. Commit ${{ github.sha }}."
