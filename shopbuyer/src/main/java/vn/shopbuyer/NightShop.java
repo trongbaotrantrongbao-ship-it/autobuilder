@@ -50,6 +50,14 @@ public final class NightShop {
     public static void tick(MinecraftClient mc) {
         if (state == State.IDLE) return;
         if (mc.player == null || mc.world == null) { state = State.IDLE; return; }
+        // kho đầy (không còn chỗ nhét thêm món này) -> dừng ngay, đóng menu
+        if ((state == State.DECIDE || state == State.SET_11 || state == State.CONFIRM) && ShopRun.capacity(mc, mode) <= 0) {
+            long ms = System.currentTimeMillis() - started;
+            state = State.IDLE;
+            if (mc.player != null) mc.player.closeHandledScreen();
+            ShopRun.say(mc, "§aKho đầy – dừng. Đã có " + (ShopRun.count(mc, mode) - startCount) + " " + mode.label + " mới trong " + ms + " ms.");
+            return;
+        }
         if (ticks < ShopConfig.nightDelay) { ticks++; return; }
         ticks = 0;
         Screen cs = mc.currentScreen;
