@@ -71,8 +71,8 @@ public final class ShopRun {
         if (cap <= 0) { say(mc, "Kho đã đầy " + m.label + " – không cần mua."); return; }
         ShopRun r = new ShopRun(m, cap, count(mc, m));
         cur = r;
-        say(mc, "Mua " + cap + " " + m.label + " (đầy kho)...");
-        r.sendShop(mc);
+        r.sendShop(mc);                                  // việc ĐẦU TIÊN: gõ /shop
+        say(mc, "§7/shop§r → mua " + cap + " " + m.label + " (đầy kho)...");
     }
 
     /** Gõ /shop (sau độ trễ khởi động nếu có). */
