@@ -132,9 +132,14 @@ public final class ShopRun {
         Runnable act = () -> {
             try {
                 if (t.startsWith("mua")) buy(syncId, contents, box);
-                else if (t.contains("gear")) gear(syncId, contents, box);
-                else if (t.contains("shop")) menu(syncId, contents, box);
-                else fail("Menu lạ \"" + t + "\" – dừng. " + dump(contents, box));
+                else if (find(contents, box, mod.nameKey) >= 0 || (t.contains("gear") && findItem(contents, box, mod.item) >= 0)) gear(syncId, contents, box);
+                else if (find(contents, box, "gear") >= 0 || t.contains("shop")) menu(syncId, contents, box);
+                else if (find(contents, box, "xac nhan") >= 0) buy(syncId, contents, box);
+                else {
+                    StringBuilder cp = new StringBuilder();
+                    for (char ch : t.toCharArray()) cp.append(String.format("%04x ", (int) ch));
+                    fail("Menu lạ \"" + t + "\" [" + cp.toString().trim() + "] – dừng. " + dump(contents, box));
+                }
             } catch (Throwable e) { fail("Lỗi: " + e); }
         };
         if (ShopConfig.delayMs > 0) {
