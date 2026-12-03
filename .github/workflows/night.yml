@@ -1,0 +1,35 @@
+name: Build Night (1.21.5)
+on:
+  push:
+    paths: ['night/**', '.github/workflows/night.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: night
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.12 }
+      - name: Build
+        run: |
+          set +e
+          gradle build --no-daemon -x test > build.log 2>&1
+          echo "exit=$?"
+          echo "errors: $(grep -c ' error: ' build.log)"
+          grep ' error: ' build.log | sed 's#.*/src/main/java/##' | cut -d: -f1 | sort | uniq -c | sort -rn | head -40
+          grep ' error: ' build.log | head -60
+          tail -30 build.log
+      - name: Publish jar
+        if: github.ref == 'refs/heads/main' && hashFiles('night/build/libs/night-*.jar') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          J=$(ls build/libs/night-*.jar | grep -v sources | head -1)
+          gh release create "night-${{ github.run_number }}" "$J" --title "Night build ${{ github.run_number }}" --notes "Night 1.21.5"

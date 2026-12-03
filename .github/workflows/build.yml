@@ -5,6 +5,8 @@ on:
     paths-ignore:
       - 'shopbuyer/**'
       - 'shopbuyer-1211/**'
+      - 'night/**'
+      - '.github/workflows/night.yml'
       - '.github/workflows/shopbuyer1211.yml'
       - '.github/workflows/shopbuyer.yml'
   workflow_dispatch:
