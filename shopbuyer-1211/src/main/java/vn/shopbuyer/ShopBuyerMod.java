@@ -38,6 +38,7 @@ public class ShopBuyerMod implements ClientModInitializer {
             if (openMenu && mc.currentScreen == null) { openMenu = false; mc.setScreen(new MenuScreen(keys, cancel, menu)); }
             while (cancel.wasPressed()) if (ShopRun.active()) ShopRun.stop(mc, "Đã dừng mua.");
             ShopRun.tick(mc);
+            TotemSwap.tick(mc);
         });
 
         // lệnh thay phím: /shopbuy totem | crystal | obsidian | stop

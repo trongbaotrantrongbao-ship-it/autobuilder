@@ -20,6 +20,8 @@ public final class ShopConfig {
     public static int chunk = 4;
     /** Chờ bao lâu rồi mới gõ /shop sau khi bật module (ms). */
     public static int startDelayMs = 0;
+    /** Đang mở shop/kho mà nổ totem: tự đổi totem trong kho vào tay phụ. */
+    public static boolean autoTotem = true;
 
     private static Path file() { return FabricLoader.getInstance().getConfigDir().resolve("shopbuyer.properties"); }
 
@@ -36,6 +38,7 @@ public final class ShopConfig {
             Properties p = new Properties();
             p.load(in);
             for (Module m : Module.values()) if ("false".equals(p.getProperty("enabled." + m.id))) off.add(m);
+            autoTotem = !"false".equals(p.getProperty("autoTotem"));
             delayMs = geti(p, "delayMs", delayMs, 0, 1000);
             chunk = geti(p, "chunk", chunk, 1, 12);
             startDelayMs = geti(p, "startDelayMs", startDelayMs, 0, 3000);
@@ -49,6 +52,7 @@ public final class ShopConfig {
     public static void save() {
         Properties p = new Properties();
         for (Module m : Module.values()) p.setProperty("enabled." + m.id, String.valueOf(!off.contains(m)));
+        p.setProperty("autoTotem", String.valueOf(autoTotem));
         p.setProperty("delayMs", String.valueOf(delayMs));
         p.setProperty("chunk", String.valueOf(chunk));
         p.setProperty("startDelayMs", String.valueOf(startDelayMs));
