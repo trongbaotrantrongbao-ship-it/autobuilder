@@ -175,61 +175,55 @@ extends Module {
         this.placedPistons.clear();
     }
 
-    /*
-     * Unable to fully structure code
-     */
     @SubscribeEvent
     public void onTick(TickEvent event) {
-        block33: {
-            if (PistonCrystalModule.mc.player == null || PistonCrystalModule.mc.level == null) {
-                return;
-            }
-            if (this.pauseOnEat.getValue() && EntityUtils.isEating()) {
-                return;
-            }
-            nowMs = System.currentTimeMillis();
-            if (nowMs - this.lastActionMs < this.delay.getValue().longValue() * 50L) {
-                return;
-            }
-            crystalSlot = this.findItem(Items.END_CRYSTAL);
-            pistonSlot = this.findPiston();
-            redstoneSlot = this.findRedstone();
-            if (crystalSlot == -1 || pistonSlot == -1 || redstoneSlot == -1) {
-                this.resetState();
-                return;
-            }
-            this.target = this.pickTarget();
-            if (this.target == null) {
-                this.resetState();
-                return;
-            }
-            if (this.pistonPos == null || this.redstonePos == null || this.crystalPos == null) break block33;
-            v0 = isPlacedSetup = PistonCrystalModule.mc.level.getBlockState(this.pistonPos).getBlock() instanceof PistonBaseBlock != false && (PistonCrystalModule.mc.level.getBlockState(this.redstonePos).getBlock() == Blocks.REDSTONE_BLOCK || PistonCrystalModule.mc.level.getBlockState(this.redstonePos).getBlock() == Blocks.REDSTONE_TORCH);
-            if (isPlacedSetup) break block33;
-            air = this.airPlace.getValue();
-            pistonOk = PistonHelper.canPlace(this.pistonPos, null, air, true) != false || PistonCrystalModule.mc.level.getBlockState(this.pistonPos).getBlock() instanceof PistonBaseBlock != false || air == false && this.pistonSupportPos != null && (PistonHelper.canPlace(this.pistonSupportPos, null, air, true) != false || this.isSolidBlock(this.pistonSupportPos) != false);
-            v1 = redstoneOk = PistonHelper.canPlace(this.redstonePos, null, air, true) != false || PistonCrystalModule.mc.level.getBlockState(this.redstonePos).getBlock() == Blocks.REDSTONE_BLOCK || PistonCrystalModule.mc.level.getBlockState(this.redstonePos).getBlock() == Blocks.REDSTONE_TORCH || this.redstonePos.equals((Object)this.pistonPos.above()) != false || this.redstonePos.equals((Object)this.pistonPos.relative(this.face)) != false;
-            if (this.crystalForcedPush == false ? PistonHelper.canPlaceCrystal(this.crystalPos, air) != false : PistonHelper.canPlaceCrystalIgnoreHeadroom(this.crystalPos, air) != false) ** GOTO lbl-1000
-            if (this.crystalSupportPos != null && (PistonHelper.canPlace(this.crystalSupportPos, null, false, true) || this.isObsidian(this.crystalSupportPos))) lbl-1000:
-            // 2 sources
-
-            {
-                v2 = true;
-            } else {
-                v2 = crystalOk = false;
-            }
-            if (!pistonOk && !air && this.autoSupport.getValue() && this.pistonSupportPos == null && (repaired = this.findPistonSupportRepair(this.pistonPos, this.face)) != null) {
-                this.pistonSupportPos = repaired;
-                pistonOk = true;
-            }
-            if (!crystalOk && this.autoSupport.getValue() && this.crystalSupportPos == null && this.canSupportCrystal(this.crystalPos, repairBase = this.crystalPos.below())) {
-                this.crystalSupportPos = repairBase;
-                crystalOk = true;
-            }
-            if (!(pistonOk && redstoneOk && crystalOk)) {
-                this.resetState();
+        if (PistonCrystalModule.mc.player == null || PistonCrystalModule.mc.level == null) {
+            return;
+        }
+        if (this.pauseOnEat.getValue() && EntityUtils.isEating()) {
+            return;
+        }
+        long nowMs = System.currentTimeMillis();
+        if (nowMs - this.lastActionMs < this.delay.getValue().longValue() * 50L) {
+            return;
+        }
+        int crystalSlot = this.findItem(Items.END_CRYSTAL);
+        int pistonSlot = this.findPiston();
+        int redstoneSlot = this.findRedstone();
+        if (crystalSlot == -1 || pistonSlot == -1 || redstoneSlot == -1) {
+            this.resetState();
+            return;
+        }
+        this.target = this.pickTarget();
+        if (this.target == null) {
+            this.resetState();
+            return;
+        }
+        if (this.pistonPos != null && this.redstonePos != null && this.crystalPos != null) {
+            boolean isPlacedSetup = PistonCrystalModule.mc.level.getBlockState(this.pistonPos).getBlock() instanceof PistonBaseBlock && (PistonCrystalModule.mc.level.getBlockState(this.redstonePos).getBlock() == Blocks.REDSTONE_BLOCK || PistonCrystalModule.mc.level.getBlockState(this.redstonePos).getBlock() == Blocks.REDSTONE_TORCH);
+            if (!isPlacedSetup) {
+                boolean air = this.airPlace.getValue();
+                boolean pistonOk = PistonHelper.canPlace(this.pistonPos, null, air, true) || PistonCrystalModule.mc.level.getBlockState(this.pistonPos).getBlock() instanceof PistonBaseBlock || !air && this.pistonSupportPos != null && (PistonHelper.canPlace(this.pistonSupportPos, null, air, true) || this.isSolidBlock(this.pistonSupportPos));
+                boolean redstoneOk = PistonHelper.canPlace(this.redstonePos, null, air, true) || PistonCrystalModule.mc.level.getBlockState(this.redstonePos).getBlock() == Blocks.REDSTONE_BLOCK || PistonCrystalModule.mc.level.getBlockState(this.redstonePos).getBlock() == Blocks.REDSTONE_TORCH || this.redstonePos.equals((Object)this.pistonPos.above()) || this.redstonePos.equals((Object)this.pistonPos.relative(this.face));
+                boolean crystalOk = (!this.crystalForcedPush ? PistonHelper.canPlaceCrystal(this.crystalPos, air) : PistonHelper.canPlaceCrystalIgnoreHeadroom(this.crystalPos, air))
+                        || (this.crystalSupportPos != null && (PistonHelper.canPlace(this.crystalSupportPos, null, false, true) || this.isObsidian(this.crystalSupportPos)));
+                BlockPos repaired;
+                if (!pistonOk && !air && this.autoSupport.getValue() && this.pistonSupportPos == null && (repaired = this.findPistonSupportRepair(this.pistonPos, this.face)) != null) {
+                    this.pistonSupportPos = repaired;
+                    pistonOk = true;
+                }
+                BlockPos repairBase;
+                if (!crystalOk && this.autoSupport.getValue() && this.crystalSupportPos == null && this.canSupportCrystal(this.crystalPos, repairBase = this.crystalPos.below())) {
+                    this.crystalSupportPos = repairBase;
+                    crystalOk = true;
+                }
+                if (!(pistonOk && redstoneOk && crystalOk)) {
+                    this.resetState();
+                }
             }
         }
+        int supportSlot;
+        java.util.Iterator<BlockPos> it;
         if (this.pistonPos == null && this.crystalPos == null && this.redstonePos == null) {
             this.doPistonCrystal(this.target);
         }
@@ -250,7 +244,7 @@ extends Module {
             return;
         }
         if (this.pistonPos != null && PistonHelper.canPlace(this.pistonPos, null, this.airPlace.getValue(), true)) {
-            pistonPlaced = this.placeBlock(pistonSlot, this.pistonPos, this.face);
+            boolean pistonPlaced = this.placeBlock(pistonSlot, this.pistonPos, this.face);
             if (!pistonPlaced && this.strictDirection.getValue()) {
                 this.resetState();
                 return;
@@ -276,8 +270,8 @@ extends Module {
             return;
         }
         if (this.breakCrystal.getValue() && nowMs - this.breakTimerMs >= this.delay.getValue().longValue() * 50L) {
-            for (yOff = -1; yOff <= 4; ++yOff) {
-                check = this.target.blockPosition().above(yOff);
+            for (int yOff = -1; yOff <= 4; ++yOff) {
+                BlockPos check = this.target.blockPosition().above(yOff);
                 if (!PistonHelper.hasCrystal(check) || this.crystalPos != null && this.crystalPos.equals((Object)check)) continue;
                 this.attackCrystalAt(check);
                 this.lastActionMs = nowMs;
@@ -286,13 +280,13 @@ extends Module {
                 return;
             }
         }
-        speedMine = Night.MODULE_MANAGER != null ? Night.MODULE_MANAGER.getModule(SpeedMineModule.class) : null;
-        speedMineDigging = speedMine != null && speedMine.isToggled() != false && speedMine.primaryDigging() != false;
-        v3 = rotatedThisTick = this.lastActionMs == nowMs;
+        SpeedMineModule speedMine = Night.MODULE_MANAGER != null ? Night.MODULE_MANAGER.getModule(SpeedMineModule.class) : null;
+        boolean speedMineDigging = speedMine != null && speedMine.isToggled() != false && speedMine.primaryDigging() != false;
+        boolean rotatedThisTick = this.lastActionMs == nowMs;
         if (this.autoBreak.getValue() && !speedMineDigging && !rotatedThisTick) {
             it = this.placedRedstone.iterator();
             while (it.hasNext()) {
-                rPos = it.next();
+                BlockPos rPos = it.next();
                 if (!this.isRedstone(rPos)) {
                     it.remove();
                     continue;
@@ -305,7 +299,7 @@ extends Module {
             }
             it = this.placedPistons.iterator();
             while (it.hasNext()) {
-                pPos = it.next();
+                BlockPos pPos = it.next();
                 if (!(PistonCrystalModule.mc.level.getBlockState(pPos).getBlock() instanceof PistonBaseBlock)) {
                     it.remove();
                     continue;
@@ -317,11 +311,11 @@ extends Module {
                 return;
             }
         }
-        timeoutMs = (2L + this.delay.getValue().longValue()) * 50L;
+        long timeoutMs = (2L + this.delay.getValue().longValue()) * 50L;
         if (this.autoBreak.getValue() && !speedMineDigging && nowMs - this.lastActionMs >= timeoutMs) {
             it = this.placedRedstone.iterator();
             while (it.hasNext()) {
-                rPos = it.next();
+                BlockPos rPos = it.next();
                 if (this.isRedstone(rPos)) {
                     if (!this.inRange(rPos, this.placeRange.getValue().floatValue())) continue;
                     this.breakBlock(rPos);
@@ -334,7 +328,7 @@ extends Module {
             }
             it = this.placedPistons.iterator();
             while (it.hasNext()) {
-                pPos = it.next();
+                BlockPos pPos = it.next();
                 if (PistonCrystalModule.mc.level.getBlockState(pPos).getBlock() instanceof PistonBaseBlock) {
                     if (!this.inRange(pPos, this.placeRange.getValue().floatValue())) continue;
                     this.breakBlock(pPos);

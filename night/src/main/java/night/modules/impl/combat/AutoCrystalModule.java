@@ -326,54 +326,38 @@ extends Module {
         this.run();
     }
 
-    /*
-     * Unable to fully structure code
-     */
     private void losDebug() {
-        block8: {
-            block7: {
-                eye = AutoCrystalModule.mc.player.getEyePosition();
-                aim = AutoCrystalModule.mc.level.clip(new ClipContext(eye, eye.add(AutoCrystalModule.mc.player.getViewVector(1.0f).scale(8.0)), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, (Entity)AutoCrystalModule.mc.player));
-                if (!(aim instanceof BlockHitResult)) break block7;
-                aimHit = aim;
-                if (aim.getType() == HitResult.Type.BLOCK) break block8;
-            }
+        Vec3 eye = AutoCrystalModule.mc.player.getEyePosition();
+        HitResult aim = AutoCrystalModule.mc.level.clip(new ClipContext(eye, eye.add(AutoCrystalModule.mc.player.getViewVector(1.0f).scale(8.0)), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, (Entity)AutoCrystalModule.mc.player));
+        if (!(aim instanceof BlockHitResult aimHit) || aim.getType() != HitResult.Type.BLOCK) {
             return;
         }
-        pos = aimHit.getBlockPos();
-        centre = AutoCrystalModule.mc.level.clip(new ClipContext(eye, Vec3.atCenterOf((Vec3i)pos), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, (Entity)AutoCrystalModule.mc.player));
-        step1 = centre.getType() == HitResult.Type.MISS || centre instanceof BlockHitResult != false && (hit1 = centre).getBlockPos().equals((Object)pos) != false;
-        top = AutoCrystalModule.mc.level.clip(new ClipContext(eye, new Vec3((double)pos.getX() + 0.5, (double)pos.getY() + 1.0, (double)pos.getZ() + 0.5), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, (Entity)AutoCrystalModule.mc.player));
-        step2 = top.getType() == HitResult.Type.MISS || top instanceof BlockHitResult != false && (hit2 = top).getBlockPos().equals((Object)pos) != false;
-        step3 = CrystalPlacementHelper.isPlacementVisible(pos);
-        if (!(centre instanceof BlockHitResult)) ** GOTO lbl-1000
-        hit3 = centre;
-        if (centre.getType() == HitResult.Type.BLOCK) {
-            v0 = hit3.getBlockPos().toShortString();
-        } else lbl-1000:
-        // 2 sources
-
-        {
-            v0 = "-";
-        }
-        blocker = v0;
-        self = DamageUtils.getCrystalDamage((Entity)AutoCrystalModule.mc.player, PositionUtils.extrapolate((Player)AutoCrystalModule.mc.player, this.extrapolation.getValue().intValue()), pos, null, this.ignoreTerrain.getValue());
-        enemy = this.target;
-        dmg = enemy == null ? -1.0f : DamageUtils.getCrystalDamage((Entity)enemy, PositionUtils.extrapolate(enemy, this.extrapolation.getValue().intValue()), pos, null, this.ignoreTerrain.getValue());
-        picked = this.placeTarget == null ? null : this.placeTarget.getPosition();
+        BlockPos pos = aimHit.getBlockPos();
+        HitResult centre = AutoCrystalModule.mc.level.clip(new ClipContext(eye, Vec3.atCenterOf((Vec3i)pos), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, (Entity)AutoCrystalModule.mc.player));
+        boolean step1 = centre.getType() == HitResult.Type.MISS || (centre instanceof BlockHitResult hit1 && hit1.getBlockPos().equals((Object)pos));
+        HitResult top = AutoCrystalModule.mc.level.clip(new ClipContext(eye, new Vec3((double)pos.getX() + 0.5, (double)pos.getY() + 1.0, (double)pos.getZ() + 0.5), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, (Entity)AutoCrystalModule.mc.player));
+        boolean step2 = top.getType() == HitResult.Type.MISS || (top instanceof BlockHitResult hit2 && hit2.getBlockPos().equals((Object)pos));
+        boolean step3 = CrystalPlacementHelper.isPlacementVisible(pos);
+        String blocker = (centre instanceof BlockHitResult hit3 && centre.getType() == HitResult.Type.BLOCK) ? hit3.getBlockPos().toShortString() : "-";
+        float self = DamageUtils.getCrystalDamage((Entity)AutoCrystalModule.mc.player, PositionUtils.extrapolate((Player)AutoCrystalModule.mc.player, this.extrapolation.getValue().intValue()), pos, null, this.ignoreTerrain.getValue());
+        var enemy = this.target;
+        float dmg = enemy == null ? -1.0f : DamageUtils.getCrystalDamage((Entity)enemy, PositionUtils.extrapolate(enemy, this.extrapolation.getValue().intValue()), pos, null, this.ignoreTerrain.getValue());
+        var picked = this.placeTarget == null ? null : this.placeTarget.getPosition();
         Night.CHAT_MANAGER.tagged(pos.toShortString() + " los=" + step1 + "/" + step2 + "/" + step3 + " blockedBy=" + blocker + " dist=" + String.format("%.2f", new Object[]{Math.sqrt(eye.distanceToSqr(Vec3.atCenterOf((Vec3i)pos)))}) + " base=" + (AutoCrystalModule.mc.level.getBlockState(pos).getBlock() == Blocks.OBSIDIAN || AutoCrystalModule.mc.level.getBlockState(pos).getBlock() == Blocks.BEDROCK) + " air=" + AutoCrystalModule.mc.level.getBlockState(pos.above()).isAir() + " self=" + String.format("%.1f", new Object[]{Float.valueOf(self)}) + " dmg=" + String.format("%.1f", new Object[]{Float.valueOf(dmg)}) + " picked=" + (picked == null ? "none" : picked.toShortString()) + " calc=" + this.calculationTime, this.getName());
-        nearest = null;
-        nearestDistSq = 1.7976931348623157E308;
+        EndCrystal nearest = null;
+        double nearestDistSq = Double.MAX_VALUE;
         for (Entity entity : AutoCrystalModule.mc.level.entitiesForRendering()) {
-            if (!(entity instanceof EndCrystal) || !(c = (EndCrystal)entity).isAlive() || !((d = c.getBoundingBox().distanceToSqr(eye)) < nearestDistSq)) continue;
+            if (!(entity instanceof EndCrystal c) || !c.isAlive()) continue;
+            double d = c.getBoundingBox().distanceToSqr(eye);
+            if (!(d < nearestDistSq)) continue;
             nearestDistSq = d;
             nearest = c;
         }
         if (nearest != null) {
-            attackSelf = DamageUtils.getCrystalDamage((Entity)AutoCrystalModule.mc.player, PositionUtils.extrapolate((Player)AutoCrystalModule.mc.player, this.extrapolation.getValue().intValue()), nearest, this.ignoreTerrain.getValue());
-            suicideOn = Night.MODULE_MANAGER.getModule(SuicideModule.class).isToggled();
-            overMax = attackSelf > this.maximumSelfDamage.getValue().floatValue();
-            overHp = this.antiSuicide.getValue() != false && attackSelf > AutoCrystalModule.mc.player.getHealth() + AutoCrystalModule.mc.player.getAbsorptionAmount();
+            float attackSelf = DamageUtils.getCrystalDamage((Entity)AutoCrystalModule.mc.player, PositionUtils.extrapolate((Player)AutoCrystalModule.mc.player, this.extrapolation.getValue().intValue()), nearest, this.ignoreTerrain.getValue());
+            boolean suicideOn = Night.MODULE_MANAGER.getModule(SuicideModule.class).isToggled();
+            boolean overMax = attackSelf > this.maximumSelfDamage.getValue().floatValue();
+            boolean overHp = this.antiSuicide.getValue() != false && attackSelf > AutoCrystalModule.mc.player.getHealth() + AutoCrystalModule.mc.player.getAbsorptionAmount();
             Night.CHAT_MANAGER.tagged("nearestCrystal=" + nearest.blockPosition().toShortString() + " attackSelf=" + String.format("%.1f", new Object[]{Float.valueOf(attackSelf)}) + " maxSelf=" + this.maximumSelfDamage.getValue().floatValue() + " suicideOn=" + suicideOn + " overMax=" + overMax + " antiSuicide=" + this.antiSuicide.getValue() + " overHp=" + overHp + " gatePasses=" + (suicideOn != false || overMax == false && overHp == false), this.getName());
         }
     }

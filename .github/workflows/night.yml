@@ -1,4 +1,4 @@
-name: Build Night (1.21.5)
+name: Build Night (1.21.11)
 on:
   push:
     paths: ['night/**', '.github/workflows/night.yml']
@@ -16,7 +16,14 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: 8.12 }
+        with: { gradle-version: 9.5.0 }
+      - name: Resolve Loader / Fabric API
+        run: |
+          MC=1.21.11
+          loader=$(curl -s "https://meta.fabricmc.net/v2/versions/loader" | jq -r '[.[]|select(.stable)][0].version')
+          fapi=$(curl -s "https://api.modrinth.com/v2/project/fabric-api/version?game_versions=%5B%22$MC%22%5D&loaders=%5B%22fabric%22%5D" | jq -r '.[0].version_number')
+          sed -i "s|^loader_version=.*|loader_version=$loader|; s|^fabric_version=.*|fabric_version=$fapi|" gradle.properties
+          cat gradle.properties
       - name: Build
         run: |
           set +e
@@ -32,4 +39,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           J=$(ls build/libs/night-*.jar | grep -v sources | head -1)
-          gh release create "night-${{ github.run_number }}" "$J" --title "Night build ${{ github.run_number }}" --notes "Night 1.21.5"
+          gh release create "night-${{ github.run_number }}" "$J" --title "Night build ${{ github.run_number }}" --notes "Night 1.21.11"

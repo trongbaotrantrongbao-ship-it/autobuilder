@@ -122,24 +122,20 @@ implements IMinecraft {
     private static final Map<Identifier, RenderType> NO_DEPTH_ITEM_TRANSLUCENT = new HashMap<Identifier, RenderType>();
     private static final Map<Identifier, RenderType> NO_DEPTH_TEXTURE_TYPES = new HashMap<Identifier, RenderType>();
 
-    /*
-     * WARNING - Removed try catching itself - possible behaviour change.
-     * Loose catch block
-     */
     public static void draw(RenderType renderType, MeshData mesh) {
-        block17: {
-            if (mesh == null) {
-                return;
-            }
-            if (mesh.drawState().indexCount() == 0) {
-                mesh.close();
-                return;
-            }
-            try (MeshData meshData = mesh;){
-                IndexType indexType;
-                GpuBuffer indices;
-                GpuBuffer vertices = RenderSystem.getDevice().createBuffer(() -> "Night immediate vertices", 32, mesh.vertexBuffer());
-                GpuBuffer ownedIndices = null;
+        if (mesh == null) {
+            return;
+        }
+        if (mesh.drawState().indexCount() == 0) {
+            mesh.close();
+            return;
+        }
+        try (MeshData meshData = mesh) {
+            IndexType indexType;
+            GpuBuffer indices;
+            GpuBuffer vertices = RenderSystem.getDevice().createBuffer(() -> "Night immediate vertices", 32, mesh.vertexBuffer());
+            GpuBuffer ownedIndices = null;
+            try {
                 if (mesh.indexBuffer() == null) {
                     RenderSystem.AutoStorageIndexBuffer autoIndices = RenderSystem.getSequentialBuffer((PrimitiveTopology)mesh.drawState().primitiveTopology());
                     indices = autoIndices.getBuffer(mesh.drawState().indexCount());
@@ -148,23 +144,9 @@ implements IMinecraft {
                     indices = ownedIndices = RenderSystem.getDevice().createBuffer(() -> "Night immediate indices", 64, mesh.indexBuffer());
                     indexType = mesh.drawState().indexType();
                 }
-                try {
-                    renderType.prepare().drawFromBuffer(vertices, indices, indexType, 0, 0, mesh.drawState().indexCount());
-                }
-                catch (Exception exception) {
-                    vertices.close();
-                    if (ownedIndices != null) {
-                        ownedIndices.close();
-                    }
-                    break block17;
-                    catch (Throwable throwable) {
-                        vertices.close();
-                        if (ownedIndices != null) {
-                            ownedIndices.close();
-                        }
-                        throw throwable;
-                    }
-                }
+                renderType.prepare().drawFromBuffer(vertices, indices, indexType, 0, 0, mesh.drawState().indexCount());
+            } catch (Exception ignored) {
+            } finally {
                 vertices.close();
                 if (ownedIndices != null) {
                     ownedIndices.close();

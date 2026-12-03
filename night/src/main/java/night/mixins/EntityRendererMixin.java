@@ -103,42 +103,20 @@ public class EntityRendererMixin<T extends Entity, S extends EntityRenderState> 
         }
     }
 
-    /*
-     * Unable to fully structure code
-     */
     @Inject(method={"extractRenderState"}, at={@At(value="TAIL")})
     private void night$chams(T entity, S state, float partialTicks, CallbackInfo info) {
-        capture = (IChamsCapture)state;
+        IChamsCapture capture = (IChamsCapture)state;
         capture.night$setChams(false, 0, false, 0, false);
         capture.night$setChamsYOffset(0.0f);
-        popChams = Night.MODULE_MANAGER.getModule(PopChamsModule.class);
-        logoutSpot = Night.MODULE_MANAGER.getModule(LogoutSpotModule.class);
-        if (!(entity instanceof RemotePlayer)) ** GOTO lbl-1000
-        ghost = (RemotePlayer)entity;
-        if (popChams != null && popChams.isGhost((Entity)ghost)) {
-            v0 = true;
-        } else lbl-1000:
-        // 2 sources
-
-        {
-            v0 = isPopGhost = false;
-        }
-        if (!(entity instanceof RemotePlayer)) ** GOTO lbl-1000
-        ghost = (RemotePlayer)entity;
-        if (logoutSpot != null && logoutSpot.isGhost((Entity)ghost)) {
-            v1 = true;
-        } else lbl-1000:
-        // 2 sources
-
-        {
-            v1 = false;
-        }
-        isLogoutGhost = v1;
-        v2 = isGhost = isPopGhost != false || isLogoutGhost != false;
+        PopChamsModule popChams = Night.MODULE_MANAGER.getModule(PopChamsModule.class);
+        LogoutSpotModule logoutSpot = Night.MODULE_MANAGER.getModule(LogoutSpotModule.class);
+        boolean isPopGhost = entity instanceof RemotePlayer && popChams != null && popChams.isGhost((Entity)entity);
+        boolean isLogoutGhost = entity instanceof RemotePlayer && logoutSpot != null && logoutSpot.isGhost((Entity)entity);
+        boolean isGhost = isPopGhost || isLogoutGhost;
         if (!isGhost) {
-            chams = Night.MODULE_MANAGER.getModule(ChamsModule.class);
+            ChamsModule chams = Night.MODULE_MANAGER.getModule(ChamsModule.class);
             if (chams.isToggled()) {
-                if (entity instanceof LivingEntity && chams.isValidEntity((Entity)(livingEntity = (LivingEntity)entity))) {
+                if (entity instanceof LivingEntity livingEntity && chams.isValidEntity((Entity)livingEntity)) {
                     chams.applyEntityChams(livingEntity, capture);
                 } else if (chams.crystals.getValue() && entity instanceof EndCrystal && chams.inRange((Entity)entity)) {
                     chams.applyCrystalChams(capture);
@@ -146,19 +124,19 @@ public class EntityRendererMixin<T extends Entity, S extends EntityRenderState> 
                     chams.applyVehicleChams(capture);
                 }
             }
-            if ((shaders = Night.MODULE_MANAGER.getModule(ShadersModule.class)).isToggled() && shaders.isValidEntity((Entity)entity)) {
+            ShadersModule shaders = Night.MODULE_MANAGER.getModule(ShadersModule.class);
+            if (shaders.isToggled() && shaders.isValidEntity((Entity)entity)) {
                 state.outlineColor = shaders.getFillColor((Entity)entity);
             }
         }
         if (popChams != null && popChams.isToggled() && isPopGhost) {
-            ghost = (RemotePlayer)entity;
+            RemotePlayer ghost = (RemotePlayer)entity;
             capture.night$setChams(popChams.shouldFill(), popChams.getFillColor(ghost).getRGB(), popChams.shouldOutline(), popChams.getOutlineColor(ghost).getRGB(), false, true);
             capture.night$setChamsYOffset(popChams.getYOffset(ghost));
         }
         if (logoutSpot != null && logoutSpot.isToggled() && isLogoutGhost) {
-            ghost = (RemotePlayer)entity;
+            RemotePlayer ghost = (RemotePlayer)entity;
             capture.night$setChams(logoutSpot.shouldFill(), logoutSpot.getFillColor(ghost).getRGB(), logoutSpot.shouldOutline(), logoutSpot.getOutlineColor(ghost).getRGB(), false, true);
         }
     }
 }
-
