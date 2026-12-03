@@ -32,7 +32,10 @@ jobs:
           echo "errors: $(grep -c ' error: ' build.log)"
           grep ' error: ' build.log | sed 's#.*/src/main/java/##' | cut -d: -f1 | sort | uniq -c | sort -rn | head -40
           grep ' error: ' build.log | head -60
-          tail -30 build.log
+          echo "=== missing symbols"
+          grep -E '^\s+symbol:' build.log | sed 's/^ *//' | sort | uniq -c | sort -rn | head -150
+          echo "=== other"
+          grep ' error: ' build.log | grep -v 'cannot find symbol' | sed 's#.*/src/main/java/##' | sed 's/^[^ ]* //' | sort | uniq -c | sort -rn | head -30
       - name: Publish jar
         if: github.ref == 'refs/heads/main' && hashFiles('night/build/libs/night-*.jar') != ''
         env:
