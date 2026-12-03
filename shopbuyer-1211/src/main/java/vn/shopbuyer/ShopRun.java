@@ -49,6 +49,7 @@ public final class ShopRun {
     private int retries;
     private boolean finished;
     private int cycles;
+    private int shopTries;
     private boolean buyPending;                 // đã bấm mua nhưng server chưa mở lại GEAR
     private int lastBuyGot;
     private String stage = "bắt đầu";
@@ -81,7 +82,7 @@ public final class ShopRun {
         Runnable go = () -> mc.execute(() -> {
             if (cur == this && mc.getNetworkHandler() != null) {
                 lastProgress = System.currentTimeMillis();
-                typeCommand(mc, "/shop");
+                typeCommand(mc, (shopTries++ % 2 == 0) ? "/shop open gear" : "/shop");
             }
         });
         if (ShopConfig.startDelayMs > 0) SCHED.schedule(go, ShopConfig.startDelayMs, TimeUnit.MILLISECONDS);
@@ -149,7 +150,7 @@ public final class ShopRun {
         Runnable act = () -> {
             try {
                 if (t.startsWith("mua")) buy(syncId, contents, box);
-                else if (find(contents, box, mod.nameKey) >= 0 || (t.contains("gear") && findItem(contents, box, mod.item) >= 0)) gear(syncId, contents, box);
+                else if (find(contents, box, mod.nameKey) >= 0 || (t.contains("gear") && !t.startsWith("mua"))) gear(syncId, contents, box);
                 else if (find(contents, box, "gear") >= 0 || t.contains("shop")) menu(syncId, contents, box);
                 else if (find(contents, box, "xac nhan") >= 0) buy(syncId, contents, box);
                 else {
@@ -181,6 +182,7 @@ public final class ShopRun {
         if (remaining <= 0) { finish(sync); return; }
         int s = find(c, box, mod.nameKey);
         if (s < 0) s = findItem(c, box, mod.item);
+        if (s < 0) { int fx = mod == Module.TOTEM ? 13 : mod == Module.CRYSTAL ? 10 : 9; if (fx < box && !c.get(fx).isEmpty()) s = fx; }   // vị trí cố định
         if (s < 0) { fail("Không thấy " + mod.label + " trong SHOP->GEAR. " + dump(c, box)); return; }
         itemSlot = s;
         // đã học xong vị trí nút -> gửi dồn nhiều lượt mua
@@ -202,10 +204,17 @@ public final class ShopRun {
         click(sync, lastRev, s);
     }
 
+    private int lastN, lastPer;
+    private boolean persist = true;                 // menu mua giữ nguyên sau khi XÁC NHẬN (bấm xác nhận liên tục được)
+    private long doneMs;
+
     private void buy(int sync, List<ItemStack> c, int box) {
         stage = "menu mua";
-        if (buyPending) { remaining += lastBuyGot; cycles--; }   // menu mua bị mở lại (làm mới) -> lượt trước chưa tính
-        int q = Math.min(STACK, remaining);
+        if (buyPending) {                           // server mở lại menu mua => nó KHÔNG giữ nguyên: chỉ lượt bấm đầu có hiệu lực
+            persist = false;
+            int lost = lastN > 1 ? (lastN - 1) * lastPer : lastPer;
+            remaining += lost; cycles -= Math.max(1, lastN - 1);
+        }
         TreeMap<Integer, Integer> set = new TreeMap<>(), add = new TreeMap<>();
         int confirm = -1;
         for (int i = 0; i < box; i++) {
@@ -216,33 +225,44 @@ public final class ShopRun {
             else if (n.contains("dat thanh")) { int v = Text2.firstInt(n); if (v > 0) set.put(v, i); }
             else if (n.contains("them") || n.startsWith("+")) { int v = Text2.firstInt(n); if (v > 0) add.put(v, i); }
         }
+        if (confirm < 0 && box > 23 && !c.get(23).isEmpty()) confirm = 23;      // vị trí cố định của nút xác nhận
         if (confirm < 0) { fail("Không thấy nút XÁC NHẬN. " + dump(c, box)); return; }
-        List<Integer> seq = new ArrayList<>();
-        int have = 1;
-        Integer setV = set.floorKey(q);
-        if (setV != null) { seq.add(set.get(setV)); have = setV; }
-        int need = q - have;
-        for (Integer v : add.descendingKeySet()) {
-            while (need >= v) { seq.add(add.get(v)); need -= v; }
+
+        List<Integer> clicks = new ArrayList<>();
+        int rem = remaining, curQ = 1, n = 0, total = 0;
+        int maxN = persist ? 80 : 1;
+        while (rem > 0 && n < maxN) {
+            int q = Math.min(STACK, rem);
+            if (n == 0 || (!set.isEmpty() && q != curQ)) {
+                int have = 1;
+                List<Integer> seq = new ArrayList<>();
+                Integer sv = set.floorKey(q);
+                if (sv != null) { seq.add(set.get(sv)); have = sv; }
+                int need = q - have;
+                for (Integer v : add.descendingKeySet()) while (need >= v) { seq.add(add.get(v)); need -= v; }
+                curQ = q - need;
+                clicks.addAll(seq);
+            }
+            if (curQ <= 0) break;
+            clicks.add(confirm);
+            rem -= curQ; total += curQ; n++;
         }
-        int got = q - need;
-        if (need > 0) say("Chỉ chỉnh được " + got + "/" + q + " cho lượt này (thiếu nút số lượng). " + dump(c, box));
-        for (int s : seq) click(sync, lastRev, s);
-        click(sync, lastRev, confirm);
-        qtySlots = seq.stream().mapToInt(Integer::intValue).toArray();
-        confirmSlot = confirm;
-        learnedQ = got == STACK ? STACK : -1;
-        remaining -= got;
-        cycles++;
-        buyPending = true; lastBuyGot = got;
+        if (n == 0) { fail("Không tính được lượt mua. " + dump(c, box)); return; }
+        for (int s : clicks) click(sync, lastRev, s);
+        qtySlots = null; learnedQ = -1;
+        remaining = rem;
+        cycles += n;
+        buyPending = true; lastN = n; lastPer = Math.max(1, total / n);
+        if (remaining <= 0 && persist) finish(sync);
     }
 
     private void finish(int sync) {
         finished = true;
+        doneMs = System.currentTimeMillis() - started;
         ClientPlayNetworkHandler h = MinecraftClient.getInstance().getNetworkHandler();
         if (h != null) h.sendPacket(new CloseHandledScreenC2SPacket(sync));
         MinecraftClient mc = MinecraftClient.getInstance();
-        mc.execute(() -> verify(mc));
+        SCHED.schedule(() -> mc.execute(() -> verify(mc, -1, 0)), 400, TimeUnit.MILLISECONDS);
     }
 
     private void fail(String msg) {
@@ -258,14 +278,18 @@ public final class ShopRun {
 
     // ---------------------------------------------------------------- kiểm tra cuối / giám sát (luồng chính)
 
-    private void verify(MinecraftClient mc) {
-        if (cur != this) return;
-        long ms = System.currentTimeMillis() - started;
-        int gained = count(mc, mod) - startCount;
+    /** Đợi số item trong kho ổn định (server đồng bộ kho sau khi đóng menu) rồi mới kết luận. */
+    private void verify(MinecraftClient mc, int prev, int waits) {
+        if (cur != this || mc.player == null) return;
+        int now = count(mc, mod);
+        if (now != prev && waits < 6) {
+            SCHED.schedule(() -> mc.execute(() -> verify(mc, now, waits + 1)), 200, TimeUnit.MILLISECONDS);
+            return;
+        }
+        int gained = now - startCount;
         int cap = capacity(mc, mod);
-        if (cap >= (mod == Module.TOTEM ? 1 : STACK) && round < 3 && gained < wanted) {
-            // còn thiếu (một số lượt bị bỏ qua) -> mua tiếp phần còn thiếu
-            ShopRun r = new ShopRun(mod, cap, count(mc, mod));
+        if (cap >= (mod == Module.TOTEM ? 1 : STACK) && round < 2 && gained < wanted) {
+            ShopRun r = new ShopRun(mod, cap, now);
             r.round = round + 1;
             cur = r;
             say(mc, "Còn thiếu " + cap + " – mua tiếp...");
@@ -273,7 +297,7 @@ public final class ShopRun {
             return;
         }
         cur = null;
-        say(mc, "§aXong: +" + gained + " " + mod.label + " trong " + ms + " ms (" + cycles + " lượt mua).");
+        say(mc, "§aXong: +" + gained + " " + mod.label + " – gửi xong sau " + doneMs + " ms (" + cycles + " lượt mua).");
     }
 
     private synchronized void watchdog(MinecraftClient mc) {
