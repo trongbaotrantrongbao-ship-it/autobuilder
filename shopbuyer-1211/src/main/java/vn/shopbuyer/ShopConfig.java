@@ -15,9 +15,9 @@ public final class ShopConfig {
     private static final Set<Module> off = EnumSet.noneOf(Module.class);
 
     /** Độ trễ trước mỗi phản hồi của mod với 1 menu (ms). 0 = nhanh nhất. */
-    public static int delayMs = 60;
+    public static int delayMs = 0;
     /** Số lượt mua gửi dồn mỗi đợt (1 = tắt gửi dồn, chạy từng bước một). */
-    public static int chunk = 4;
+    public static int chunk = 1;
     /** Chờ bao lâu rồi mới gõ /shop sau khi bật module (ms). */
     public static int startDelayMs = 0;
     /** Đang mở shop/kho mà nổ totem: tự đổi totem trong kho vào tay phụ. */
@@ -39,9 +39,11 @@ public final class ShopConfig {
             p.load(in);
             for (Module m : Module.values()) if ("false".equals(p.getProperty("enabled." + m.id))) off.add(m);
             autoTotem = !"false".equals(p.getProperty("autoTotem"));
-            delayMs = geti(p, "delayMs", delayMs, 0, 1000);
-            chunk = geti(p, "chunk", chunk, 1, 12);
-            startDelayMs = geti(p, "startDelayMs", startDelayMs, 0, 3000);
+            if ("3".equals(p.getProperty("cfgVer"))) {          // bỏ cấu hình tốc độ cũ (gây kẹt), dùng mặc định mới an toàn
+                delayMs = geti(p, "delayMs", delayMs, 0, 1000);
+                chunk = geti(p, "chunk", chunk, 1, 12);
+                startDelayMs = geti(p, "startDelayMs", startDelayMs, 0, 3000);
+            }
         } catch (Exception ignored) {}
     }
 
@@ -52,6 +54,7 @@ public final class ShopConfig {
     public static void save() {
         Properties p = new Properties();
         for (Module m : Module.values()) p.setProperty("enabled." + m.id, String.valueOf(!off.contains(m)));
+        p.setProperty("cfgVer", "3");
         p.setProperty("autoTotem", String.valueOf(autoTotem));
         p.setProperty("delayMs", String.valueOf(delayMs));
         p.setProperty("chunk", String.valueOf(chunk));

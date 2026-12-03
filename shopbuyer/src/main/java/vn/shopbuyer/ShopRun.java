@@ -31,7 +31,7 @@ public final class ShopRun {
 
     private static final ScheduledExecutorService SCHED = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "shopbuyer"); t.setDaemon(true); return t; });
     static final int STACK = 64;
-    static final long STALL_MS = 700, BURST_STALL_MS = 450, TOTAL_MS = 15000;
+    static final long STALL_MS = 800, BURST_STALL_MS = 600, TOTAL_MS = 20000;
 
     final Module mod;
     final long started = System.currentTimeMillis();
@@ -49,6 +49,9 @@ public final class ShopRun {
     private int retries;
     private boolean finished;
     private int cycles;
+    private boolean buyPending;                 // đã bấm mua nhưng server chưa mở lại GEAR
+    private int lastBuyGot;
+    private String stage = "bắt đầu";
 
     // đã học
     private int gearSlot = -1, itemSlot = -1, confirmSlot = -1;
@@ -150,6 +153,7 @@ public final class ShopRun {
     }
 
     private void menu(int sync, List<ItemStack> c, int box) {
+        stage = "menu SHOP";
         int s = find(c, box, "gear");
         if (s < 0) s = findItem(c, box, net.minecraft.item.Items.TOTEM_OF_UNDYING);
         if (s < 0) { fail("Không thấy nút GEAR trong menu /shop. " + dump(c, box)); return; }
@@ -158,6 +162,8 @@ public final class ShopRun {
     }
 
     private void gear(int sync, List<ItemStack> c, int box) {
+        stage = "menu GEAR";
+        buyPending = false;
         if (remaining <= 0) { finish(sync); return; }
         int s = find(c, box, mod.nameKey);
         if (s < 0) s = findItem(c, box, mod.item);
@@ -183,6 +189,8 @@ public final class ShopRun {
     }
 
     private void buy(int sync, List<ItemStack> c, int box) {
+        stage = "menu mua";
+        if (buyPending) { remaining += lastBuyGot; cycles--; }   // menu mua bị mở lại (làm mới) -> lượt trước chưa tính
         int q = Math.min(STACK, remaining);
         TreeMap<Integer, Integer> set = new TreeMap<>(), add = new TreeMap<>();
         int confirm = -1;
@@ -212,6 +220,7 @@ public final class ShopRun {
         learnedQ = got == STACK ? STACK : -1;
         remaining -= got;
         cycles++;
+        buyPending = true; lastBuyGot = got;
     }
 
     private void finish(int sync) {
@@ -260,13 +269,21 @@ public final class ShopRun {
         long lim = (burstExpect != -1 ? BURST_STALL_MS : STALL_MS) + 3L * ShopConfig.delayMs;
         if (now - lastProgress < lim) return;
         lastProgress = now;
-        if (++retries > 4) { stop(mc, "§cServer không phản hồi menu mua – dừng."); return; }
-        // kẹt: bỏ loạt đang chờ, tính lại số cần mua theo kho thật, rồi xử lý lại menu đang mở
+        if (++retries > 8) { stop(mc, "§cServer không phản hồi (kẹt ở: " + stage + ", menu \"" + titles.getOrDefault(lastSync, "?") + "\") – dừng."); return; }
+        // kẹt: bỏ loạt đang chờ, tính lại số cần mua theo kho thật
         burstExpect = -1;
-        remaining = Math.max(0, capacity(mc, mod) - 0);
+        remaining = Math.max(0, capacity(mc, mod));
+        buyPending = false;
         int s = lastSync;
-        if (s > 0 && !lastContents.isEmpty()) { acted.remove(s); handle(s, lastRev, lastContents); }
-        else sendShop(mc);
+        if (retries % 3 != 0 && s > 0 && !lastContents.isEmpty()) {
+            acted.remove(s);                                  // lần 1,2: bấm lại menu đang mở
+            handle(s, lastRev, lastContents);
+        } else {
+            // lần 3,6: đóng hẳn rồi gõ lại /shop từ đầu
+            if (s > 0 && mc.getNetworkHandler() != null) mc.getNetworkHandler().sendPacket(new CloseHandledScreenC2SPacket(s));
+            lastSync = -1; lastContents = List.of();
+            sendShop(mc);
+        }
     }
 
     // ---------------------------------------------------------------- tiện ích
