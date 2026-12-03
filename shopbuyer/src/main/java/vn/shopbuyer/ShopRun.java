@@ -81,11 +81,25 @@ public final class ShopRun {
         Runnable go = () -> mc.execute(() -> {
             if (cur == this && mc.getNetworkHandler() != null) {
                 lastProgress = System.currentTimeMillis();
-                mc.getNetworkHandler().sendChatCommand("shop");
+                typeCommand(mc, "/shop");
             }
         });
         if (ShopConfig.startDelayMs > 0) SCHED.schedule(go, ShopConfig.startDelayMs, TimeUnit.MILLISECONDS);
         else go.run();
+    }
+
+    /** Giả lập đúng như người chơi: mở khung chat, gõ lệnh, bấm Enter (đi qua ChatScreen của game, có lưu lịch sử chat). */
+    private static void typeCommand(MinecraftClient mc, String text) {
+        net.minecraft.client.gui.screen.Screen before = mc.currentScreen;
+        try {
+            net.minecraft.client.gui.screen.ChatScreen cs = new net.minecraft.client.gui.screen.ChatScreen(text);
+            mc.setScreen(cs);
+            cs.sendMessage(text, true);
+            if (mc.currentScreen == cs) mc.setScreen(before);
+        } catch (Throwable t) {
+            if (mc.currentScreen instanceof net.minecraft.client.gui.screen.ChatScreen) mc.setScreen(before);
+            if (mc.getNetworkHandler() != null) mc.getNetworkHandler().sendChatCommand(text.substring(1));
+        }
     }
 
     public static void stop(MinecraftClient mc, String why) {
