@@ -66,6 +66,7 @@ public final class ShopRun {
     // ---------------------------------------------------------------- khởi động / dừng (luồng chính)
 
     public static void start(MinecraftClient mc, Module m) {
+        if (ShopConfig.nightMode) { NightShop.start(mc, m); return; }
         if (cur != null) { stop(mc, "Đã dừng mua " + cur.mod.label + "."); return; }
         if (mc.player == null || mc.getNetworkHandler() == null) return;
         int cap = capacity(mc, m);
@@ -104,6 +105,7 @@ public final class ShopRun {
     }
 
     public static void stop(MinecraftClient mc, String why) {
+        if (NightShop.active()) { NightShop.stop(mc); return; }
         ShopRun r = cur;
         cur = null;
         if (r != null && r.lastSync > 0 && mc.getNetworkHandler() != null) mc.getNetworkHandler().sendPacket(new CloseHandledScreenC2SPacket(r.lastSync));
@@ -125,6 +127,7 @@ public final class ShopRun {
         ShopRun r = cur;
         if (r == null) return;
         r.titles.put(syncId, Text2.norm(title));
+        r.dbg("mở menu #" + syncId + " \"" + Text2.norm(title) + "\"");
         r.lastSync = syncId;
     }
 
@@ -146,6 +149,7 @@ public final class ShopRun {
         if (!acted.add(syncId)) return true;           // mỗi menu chỉ phản ứng 1 lần (server gửi lại nội dung sau mỗi cú bấm)
         String t = titles.getOrDefault(syncId, "");
         int box = contents.size() - 36;
+        dbg("nhận #" + syncId + " (" + box + " ô) " + dump(contents, box));
         if (box <= 0) return true;
         Runnable act = () -> {
             try {
@@ -248,6 +252,7 @@ public final class ShopRun {
             rem -= curQ; total += curQ; n++;
         }
         if (n == 0) { fail("Không tính được lượt mua. " + dump(c, box)); return; }
+        dbg("bấm #" + sync + " ô " + clicks);
         for (int s : clicks) click(sync, lastRev, s);
         qtySlots = null; learnedQ = -1;
         remaining = rem;
@@ -273,6 +278,9 @@ public final class ShopRun {
         if (h != null && sync > 0) h.sendPacket(new CloseHandledScreenC2SPacket(sync));
         mc.execute(() -> { cur = null; say(mc, "§c" + msg); });
     }
+
+    /** Nhật ký chẩn đoán: in từng bước ra chat để biết mod kẹt ở đâu. */
+    private void dbg(String m) { if (ShopConfig.debug) say("§8» " + m); }
 
     private void say(String m) { MinecraftClient mc = MinecraftClient.getInstance(); mc.execute(() -> say(mc, m)); }
 

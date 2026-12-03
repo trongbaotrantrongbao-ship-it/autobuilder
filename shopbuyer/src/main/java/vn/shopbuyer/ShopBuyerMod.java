@@ -32,12 +32,14 @@ public class ShopBuyerMod implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             if (mc.player == null) { ShopRun.cur = null; return; }
+            if (NightShop.active() && mc.player == null) return;
             for (Map.Entry<Module, KeyBinding> e : keys.entrySet())
                 while (e.getValue().wasPressed()) if (mc.currentScreen == null && ShopConfig.enabled(e.getKey())) ShopRun.start(mc, e.getKey());
             while (menu.wasPressed()) if (mc.currentScreen == null) openMenu = true;
             if (openMenu && mc.currentScreen == null) { openMenu = false; mc.setScreen(new MenuScreen(keys, cancel, menu)); }
-            while (cancel.wasPressed()) if (ShopRun.active()) ShopRun.stop(mc, "Đã dừng mua.");
+            while (cancel.wasPressed()) if (ShopRun.active() || NightShop.active()) ShopRun.stop(mc, "Đã dừng mua.");
             ShopRun.tick(mc);
+            NightShop.tick(mc);
             TotemSwap.tick(mc);
         });
 

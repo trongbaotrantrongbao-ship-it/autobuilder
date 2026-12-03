@@ -51,17 +51,22 @@ public class MenuScreen extends Screen {
         addDrawableChild(new Slide(x0 + w2 + gap, y + 12, w2, "Gửi dồn", 1, 12, ShopConfig.chunk, " lượt", v -> ShopConfig.chunk = v));
         addDrawableChild(new Slide(x0 + 2 * (w2 + gap), y + 12, w2, "Trễ /shop", 0, 2000, ShopConfig.startDelayMs, " ms", v -> ShopConfig.startDelayMs = v));
         y += 44;
-        labels.add(new Object[]{"Đang mở shop/kho mà nổ totem: tự đổi totem vào tay phụ", x0, y});
+        labels.add(new Object[]{"Tự đổi totem khi nổ  /  Chế độ mua  /  Trễ bước của Night (tick)", x0, y});
         addDrawableChild(ButtonWidget.builder(Text.literal(ShopConfig.autoTotem ? "Tự đổi totem: BẬT" : "Tự đổi totem: TẮT"), b -> {
             ShopConfig.autoTotem = !ShopConfig.autoTotem; ShopConfig.save();
             b.setMessage(Text.literal(ShopConfig.autoTotem ? "Tự đổi totem: BẬT" : "Tự đổi totem: TẮT"));
         }).dimensions(x0, y + 12, w, 20).build());
+        addDrawableChild(ButtonWidget.builder(modeText(), b -> { ShopConfig.nightMode = !ShopConfig.nightMode; ShopConfig.save(); b.setMessage(modeText()); })
+                .dimensions(x0 + w + gap, y + 12, w, 20).build());
+        addDrawableChild(new Slide(x0 + 2 * (w + gap), y + 12, w, "Night trễ", 0, 20, ShopConfig.nightDelay, " tick", v -> ShopConfig.nightDelay = v));
         y += 44;
         labels.add(new Object[]{"Phím dừng mua / Phím mở menu này", x0, y});
         keyButtons.put(cancel, addDrawableChild(ButtonWidget.builder(keyText(cancel), b -> listen(cancel)).dimensions(x0, y + 12, w, 20).build()));
         keyButtons.put(menuKey, addDrawableChild(ButtonWidget.builder(keyText(menuKey), b -> listen(menuKey)).dimensions(x0 + w + gap, y + 12, w, 20).build()));
         addDrawableChild(ButtonWidget.builder(Text.literal("Xong"), b -> close()).dimensions(x0 + 2 * (w + gap), y + 12, w, 20).build());
     }
+
+    private static Text modeText() { return Text.literal(ShopConfig.nightMode ? "Chế độ: NIGHT" : "Chế độ: SIÊU TỐC"); }
 
     private static class Slide extends SliderWidget {
         private final String name, unit;

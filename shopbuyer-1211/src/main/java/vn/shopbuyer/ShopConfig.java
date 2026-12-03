@@ -22,6 +22,10 @@ public final class ShopConfig {
     public static int startDelayMs = 0;
     /** Đang mở shop/kho mà nổ totem: tự đổi totem trong kho vào tay phụ. */
     public static boolean autoTotem = true;
+    /** true = dùng bản chép AutoShop của Night; false = bản siêu tốc của mình (gói mạng). */
+    public static boolean nightMode = true;
+    public static int nightDelay = 4;   // số tick giữa 2 bước (như Night)
+    public static boolean debug = false;
 
     private static Path file() { return FabricLoader.getInstance().getConfigDir().resolve("shopbuyer.properties"); }
 
@@ -38,6 +42,8 @@ public final class ShopConfig {
             Properties p = new Properties();
             p.load(in);
             for (Module m : Module.values()) if ("false".equals(p.getProperty("enabled." + m.id))) off.add(m);
+            nightMode = !"false".equals(p.getProperty("nightMode"));
+            nightDelay = geti(p, "nightDelay", nightDelay, 0, 20);
             autoTotem = !"false".equals(p.getProperty("autoTotem"));
             if ("3".equals(p.getProperty("cfgVer"))) {          // bỏ cấu hình tốc độ cũ (gây kẹt), dùng mặc định mới an toàn
                 delayMs = geti(p, "delayMs", delayMs, 0, 1000);
@@ -55,6 +61,8 @@ public final class ShopConfig {
         Properties p = new Properties();
         for (Module m : Module.values()) p.setProperty("enabled." + m.id, String.valueOf(!off.contains(m)));
         p.setProperty("cfgVer", "3");
+        p.setProperty("nightMode", String.valueOf(nightMode));
+        p.setProperty("nightDelay", String.valueOf(nightDelay));
         p.setProperty("autoTotem", String.valueOf(autoTotem));
         p.setProperty("delayMs", String.valueOf(delayMs));
         p.setProperty("chunk", String.valueOf(chunk));
