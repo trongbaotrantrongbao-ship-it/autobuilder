@@ -26,6 +26,9 @@ public final class ShopConfig {
     public static boolean nightMode = true;
     public static int nightDelay = 4;   // số tick giữa 2 bước (như Night)
     public static boolean debug = false;
+    // Phase (chép từ Night)
+    public static boolean phaseEnabled = true, phaseCrawl = false, phaseAntiVoid = true, phaseDebug = false, phaseAutoRemove = true;
+    public static String phaseLogic = "KingMC", phaseNcpItem = "FireCharge";
 
     private static Path file() { return FabricLoader.getInstance().getConfigDir().resolve("shopbuyer.properties"); }
 
@@ -42,6 +45,13 @@ public final class ShopConfig {
             Properties p = new Properties();
             p.load(in);
             for (Module m : Module.values()) if ("false".equals(p.getProperty("enabled." + m.id))) off.add(m);
+            phaseEnabled = !"false".equals(p.getProperty("phaseEnabled"));
+            phaseCrawl = "true".equals(p.getProperty("phaseCrawl"));
+            phaseAntiVoid = !"false".equals(p.getProperty("phaseAntiVoid"));
+            phaseDebug = "true".equals(p.getProperty("phaseDebug"));
+            phaseAutoRemove = !"false".equals(p.getProperty("phaseAutoRemove"));
+            if (p.getProperty("phaseLogic") != null) phaseLogic = p.getProperty("phaseLogic");
+            if (p.getProperty("phaseNcpItem") != null) phaseNcpItem = p.getProperty("phaseNcpItem");
             nightMode = !"false".equals(p.getProperty("nightMode"));
             nightDelay = geti(p, "nightDelay", nightDelay, 0, 20);
             autoTotem = !"false".equals(p.getProperty("autoTotem"));
@@ -61,6 +71,13 @@ public final class ShopConfig {
         Properties p = new Properties();
         for (Module m : Module.values()) p.setProperty("enabled." + m.id, String.valueOf(!off.contains(m)));
         p.setProperty("cfgVer", "3");
+        p.setProperty("phaseEnabled", String.valueOf(phaseEnabled));
+        p.setProperty("phaseCrawl", String.valueOf(phaseCrawl));
+        p.setProperty("phaseAntiVoid", String.valueOf(phaseAntiVoid));
+        p.setProperty("phaseDebug", String.valueOf(phaseDebug));
+        p.setProperty("phaseAutoRemove", String.valueOf(phaseAutoRemove));
+        p.setProperty("phaseLogic", phaseLogic);
+        p.setProperty("phaseNcpItem", phaseNcpItem);
         p.setProperty("nightMode", String.valueOf(nightMode));
         p.setProperty("nightDelay", String.valueOf(nightDelay));
         p.setProperty("autoTotem", String.valueOf(autoTotem));

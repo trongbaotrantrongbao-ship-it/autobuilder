@@ -18,14 +18,14 @@ import java.util.Map;
 /** Menu chỉnh phím bật từng module, bật/tắt module, và mua ngay. */
 public class MenuScreen extends Screen {
     private final Map<Module, KeyBinding> keys;
-    private final KeyBinding cancel, menuKey;
+    private final KeyBinding cancel, menuKey, phaseKey;
     private KeyBinding listening;
     private final Map<KeyBinding, ButtonWidget> keyButtons = new HashMap<>();
     private final List<Object[]> labels = new ArrayList<>();   // {text, x, y}
 
-    public MenuScreen(Map<Module, KeyBinding> keys, KeyBinding cancel, KeyBinding menuKey) {
+    public MenuScreen(Map<Module, KeyBinding> keys, KeyBinding cancel, KeyBinding menuKey, KeyBinding phaseKey) {
         super(Text.literal("ShopBuyer"));
-        this.keys = keys; this.cancel = cancel; this.menuKey = menuKey;
+        this.keys = keys; this.cancel = cancel; this.menuKey = menuKey; this.phaseKey = phaseKey;
     }
 
     @Override
@@ -60,10 +60,10 @@ public class MenuScreen extends Screen {
                 .dimensions(x0 + w + gap, y + 12, w, 20).build());
         addDrawableChild(new Slide(x0 + 2 * (w + gap), y + 12, w, "Night trễ", 0, 20, ShopConfig.nightDelay, " tick", v -> ShopConfig.nightDelay = v));
         y += 44;
-        labels.add(new Object[]{"Phím dừng mua / Phím mở menu này", x0, y});
+        labels.add(new Object[]{"Phím dừng mua / Phím mở menu này / Cài đặt Phase (Esc = đóng menu)", x0, y});
         keyButtons.put(cancel, addDrawableChild(ButtonWidget.builder(keyText(cancel), b -> listen(cancel)).dimensions(x0, y + 12, w, 20).build()));
         keyButtons.put(menuKey, addDrawableChild(ButtonWidget.builder(keyText(menuKey), b -> listen(menuKey)).dimensions(x0 + w + gap, y + 12, w, 20).build()));
-        addDrawableChild(ButtonWidget.builder(Text.literal("Xong"), b -> close()).dimensions(x0 + 2 * (w + gap), y + 12, w, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("Phase ⚙"), b -> client.setScreen(new PhaseScreen(this, phaseKey))).dimensions(x0 + 2 * (w + gap), y + 12, w, 20).build());
     }
 
     private static Text modeText() { return Text.literal(ShopConfig.nightMode ? "Chế độ: NIGHT" : "Chế độ: SIÊU TỐC"); }
