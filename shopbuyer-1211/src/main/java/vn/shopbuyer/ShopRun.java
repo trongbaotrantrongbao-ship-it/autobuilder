@@ -70,6 +70,7 @@ public final class ShopRun {
         if (cur != null) { stop(mc, "Đã dừng mua " + cur.mod.label + "."); return; }
         if (mc.player == null || mc.getNetworkHandler() == null) return;
         int cap = capacity(mc, m);
+        if (ShopConfig.amount(m) > 0) cap = Math.min(cap, ShopConfig.amount(m));
         if (cap <= 0) { say(mc, "Kho đã đầy " + m.label + " – không cần mua."); return; }
         ShopRun r = new ShopRun(m, cap, count(mc, m));
         cur = r;
@@ -186,7 +187,7 @@ public final class ShopRun {
         if (remaining <= 0) { finish(sync); return; }
         int s = find(c, box, mod.nameKey);
         if (s < 0) s = findItem(c, box, mod.item);
-        if (s < 0) { int fx = mod == Module.TOTEM ? 13 : mod == Module.CRYSTAL ? 10 : 9; if (fx < box && !c.get(fx).isEmpty()) s = fx; }   // vị trí cố định
+        if (s < 0) { int fx = mod.gearSlot; if (fx < box && !c.get(fx).isEmpty()) s = fx; }   // vị trí cố định
         if (s < 0) { fail("Không thấy " + mod.label + " trong SHOP->GEAR. " + dump(c, box)); return; }
         itemSlot = s;
         // đã học xong vị trí nút -> gửi dồn nhiều lượt mua
@@ -295,8 +296,8 @@ public final class ShopRun {
             return;
         }
         int gained = now - startCount;
-        int cap = capacity(mc, mod);
-        if (cap >= (mod == Module.TOTEM ? 1 : STACK) && round < 2 && gained < wanted) {
+        int cap = Math.min(capacity(mc, mod), wanted - gained);
+        if (cap >= (mod == Module.TOTEM || ShopConfig.amount(mod) > 0 ? 1 : STACK) && round < 2 && gained < wanted) {
             ShopRun r = new ShopRun(mod, cap, now);
             r.round = round + 1;
             cur = r;

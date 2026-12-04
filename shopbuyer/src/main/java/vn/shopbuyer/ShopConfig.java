@@ -32,6 +32,17 @@ public final class ShopConfig {
 
     private static Path file() { return FabricLoader.getInstance().getConfigDir().resolve("shopbuyer.properties"); }
 
+    /** Số lượng mua mỗi lần cho từng module: 0 = đầy kho. */
+    public static final int[] AMOUNTS = {0, 1, 5, 10, 16, 32, 64, 128, 256};
+    private static final java.util.Map<Module, Integer> amounts = new java.util.EnumMap<>(Module.class);
+    public static int amount(Module m) { return amounts.getOrDefault(m, 0); }
+    public static void setAmount(Module m, int n) { amounts.put(m, n); }
+    public static int nextAmount(Module m) {
+        int cur = amount(m);
+        for (int i = 0; i < AMOUNTS.length; i++) if (AMOUNTS[i] == cur) return AMOUNTS[(i + 1) % AMOUNTS.length];
+        return AMOUNTS[0];
+    }
+
     public static boolean enabled(Module m) { return !off.contains(m); }
 
     public static void toggle(Module m) {
@@ -45,6 +56,7 @@ public final class ShopConfig {
             Properties p = new Properties();
             p.load(in);
             for (Module m : Module.values()) if ("false".equals(p.getProperty("enabled." + m.id))) off.add(m);
+            for (Module m : Module.values()) amounts.put(m, geti(p, "amount." + m.id, 0, 0, 2304));
             phaseEnabled = !"false".equals(p.getProperty("phaseEnabled"));
             phaseCrawl = "true".equals(p.getProperty("phaseCrawl"));
             phaseAntiVoid = !"false".equals(p.getProperty("phaseAntiVoid"));
@@ -70,6 +82,7 @@ public final class ShopConfig {
     public static void save() {
         Properties p = new Properties();
         for (Module m : Module.values()) p.setProperty("enabled." + m.id, String.valueOf(!off.contains(m)));
+        for (Module m : Module.values()) p.setProperty("amount." + m.id, String.valueOf(amount(m)));
         p.setProperty("cfgVer", "3");
         p.setProperty("phaseEnabled", String.valueOf(phaseEnabled));
         p.setProperty("phaseCrawl", String.valueOf(phaseCrawl));

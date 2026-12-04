@@ -20,7 +20,9 @@ public final class NightShop {
     private static Module mode;
     private static int remaining, ticks, timeoutTicks;
     private static boolean quantitySet;
-    private static int startCount, wanted;
+    private static int startCount, wanted, per;
+    private static java.util.List<Integer> setSeq;
+    private static int setIdx;
     private static long started;
 
     public static boolean active() { return state != State.IDLE; }
@@ -29,16 +31,19 @@ public final class NightShop {
         if (state != State.IDLE) { abort(mc, "Đã dừng mua."); return; }
         if (mc.player == null || mc.getNetworkHandler() == null) return;
         int cap = ShopRun.capacity(mc, m);
+        if (ShopConfig.amount(m) > 0) cap = Math.min(cap, ShopConfig.amount(m));
         if (cap <= 0) { ShopRun.say(mc, "Kho đã đầy " + m.label + " – không cần mua."); return; }
         mode = m;
         wanted = cap;
         startCount = ShopRun.count(mc, m);
-        remaining = m == Module.TOTEM ? cap : (cap + 63) / 64;     // totem: mỗi lần xác nhận 1 cái; còn lại: số stack
+        per = m == Module.TOTEM ? 1 : Math.min(64, cap);          // số item mỗi lần xác nhận (totem: 1 cái)
+        remaining = (cap + per - 1) / per;                          // số lần xác nhận
+        setSeq = null; setIdx = 0;
         ticks = 0; timeoutTicks = 0; quantitySet = false;
         started = System.currentTimeMillis();
         sendShopCommand(mc);
         state = State.WAIT_SHOP;
-        ShopRun.say(mc, "§7[Night] /shop open gear§r → mua " + cap + " " + m.label + " (đầy kho)...");
+        ShopRun.say(mc, "§7[Night] /shop open gear§r → mua " + cap + " " + m.label + " (" + (ShopConfig.amount(m) > 0 ? "số lượng " + ShopConfig.amount(m) : "đầy kho") + ")...");
     }
 
     private static void sendShopCommand(MinecraftClient mc) {
@@ -71,7 +76,7 @@ public final class NightShop {
                 if (timeoutTicks > 100) abort(mc, "Menu shop không mở.");
             }
             case CLICK_ITEM -> {
-                click(mc, mode == Module.TOTEM ? SLOT_ITEM_TOTEM : mode == Module.CRYSTAL ? SLOT_ITEM_CRYSTAL : SLOT_ITEM_OBSIDIAN);
+                click(mc, mode.gearSlot);
                 state = State.DECIDE;
             }
             case DECIDE -> {
@@ -80,7 +85,18 @@ public final class NightShop {
                 state = quantitySet ? State.CONFIRM : State.SET_11;
             }
             case SET_11 -> {
-                click(mc, SLOT_SET_11);
+                if (per == 64 || per == 1) {                         // như Night: 1 cú bấm ô "đặt số lượng" (hoặc để mặc định 1)
+                    if (per == 64 && mode.setSlot >= 0) click(mc, mode.setSlot);
+                    quantitySet = true;
+                    state = State.CONFIRM;
+                    break;
+                }
+                if (setSeq == null) {                                // số lượng tùy chọn: dò nút "đặt thành N"/"thêm N" trong menu mua
+                    setSeq = plan(mc, per);
+                    setIdx = 0;
+                    if (setSeq == null) { abort(mc, "Không chỉnh được số lượng " + per + " (không thấy nút số lượng). " + dumpSlots(mc)); return; }
+                }
+                if (setIdx < setSeq.size()) { click(mc, setSeq.get(setIdx++)); break; }
                 quantitySet = true;
                 state = State.CONFIRM;
             }
@@ -91,6 +107,38 @@ public final class NightShop {
             }
             default -> {}
         }
+    }
+
+    /** Dãy ô cần bấm để đặt số lượng = q (đặt thành N lớn nhất <= q rồi cộng thêm). null nếu không đạt đúng q. */
+    private static java.util.List<Integer> plan(MinecraftClient mc, int q) {
+        var slots = mc.player.currentScreenHandler.slots;
+        int box = slots.size() - 36;
+        java.util.TreeMap<Integer, Integer> set = new java.util.TreeMap<>(), add = new java.util.TreeMap<>();
+        for (int i = 0; i < box; i++) {
+            var st = slots.get(i).getStack();
+            if (st.isEmpty()) continue;
+            String nm = Text2.norm(st.getName().getString());
+            if (nm.contains("dat thanh")) { int v = Text2.firstInt(nm); if (v > 0) set.put(v, i); }
+            else if (nm.contains("them") || nm.startsWith("+")) { int v = Text2.firstInt(nm); if (v > 0) add.put(v, i); }
+        }
+        java.util.List<Integer> seq = new java.util.ArrayList<>();
+        int have = 1;
+        Integer sv = set.floorKey(q);
+        if (sv != null) { seq.add(set.get(sv)); have = sv; }
+        int need = q - have;
+        for (Integer v : add.descendingKeySet()) while (need >= v) { seq.add(add.get(v)); need -= v; }
+        return need == 0 ? seq : null;
+    }
+
+    private static String dumpSlots(MinecraftClient mc) {
+        var slots = mc.player.currentScreenHandler.slots;
+        StringBuilder sb = new StringBuilder("Các ô: ");
+        for (int i = 0; i < slots.size() - 36; i++) {
+            var st = slots.get(i).getStack();
+            if (!st.isEmpty()) sb.append(i).append('=').append(st.getName().getString()).append(" | ");
+            if (sb.length() > 500) break;
+        }
+        return sb.toString();
     }
 
     private static void click(MinecraftClient mc, int slot) {
