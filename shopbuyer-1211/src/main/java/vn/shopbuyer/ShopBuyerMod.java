@@ -36,8 +36,16 @@ public class ShopBuyerMod implements ClientModInitializer {
             if (mc.player == null) { ShopRun.cur = null; return; }
             if (NightShop.active() && mc.player == null) return;
             for (Map.Entry<Module, KeyBinding> e : keys.entrySet())
-                while (e.getValue().wasPressed()) if (mc.currentScreen == null && ShopConfig.enabled(e.getKey())) ShopRun.start(mc, e.getKey());
-            while (phase.wasPressed()) if (mc.currentScreen == null && ShopConfig.phaseEnabled) Phase.run(mc);
+                while (e.getValue().wasPressed()) {
+                    if (mc.currentScreen != null) { ShopRun.say(mc, "Phím " + e.getKey().label + " bị bỏ qua: đang mở màn hình khác."); continue; }
+                    if (!ShopConfig.enabled(e.getKey())) { ShopRun.say(mc, e.getKey().label + ": module đang TẮT (bật lại trong menu)."); continue; }
+                    ShopRun.start(mc, e.getKey());
+                }
+            while (phase.wasPressed()) {
+                if (mc.currentScreen != null) continue;
+                if (!ShopConfig.phaseEnabled) { ShopRun.say(mc, "Phase: module đang TẮT."); continue; }
+                Phase.run(mc);
+            }
             while (menu.wasPressed()) if (mc.currentScreen == null) openMenu = true;
             if (openMenu && mc.currentScreen == null) { openMenu = false; mc.setScreen(new MenuScreen(keys, cancel, menu, phase)); }
             while (cancel.wasPressed()) if (ShopRun.active() || NightShop.active()) ShopRun.stop(mc, "Đã dừng mua.");
