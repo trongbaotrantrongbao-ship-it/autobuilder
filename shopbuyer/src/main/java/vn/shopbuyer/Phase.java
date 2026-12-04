@@ -202,7 +202,7 @@ public final class Phase {
             hitSide = hit.getSide();
             hitPos = hit.getPos();
         } else {
-            Direction facing = Direction.fromRotation(rawYaw);
+            Direction facing = Direction.fromHorizontalDegrees(rawYaw);
             targetBlock = mc.player.getBlockPos().offset(facing, 1);
             hitSide = facing.getOpposite();
         }
