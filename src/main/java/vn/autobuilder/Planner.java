@@ -143,9 +143,9 @@ public final class Planner {
         }
 
         Nav nav = new Nav(mc, sw);
-        long deadline = System.nanoTime() + 25_000_000L;      // tối đa ~25ms mỗi lần tìm chỗ đứng: không bao giờ làm đứng hình game
+        long deadline = System.nanoTime() + 90_000_000L;      // tối đa ~25ms mỗi lần tìm chỗ đứng: không bao giờ làm đứng hình game
         // pha 1: quanh người chơi; pha 2 (khi mục tiêu ở xa): tìm đường đi bộ tới tận chỗ có block cần đặt
-        int[][] phases = {{8, 600, 90}, {40, 3500, 120}};
+        int[][] phases = {{8, 1500, 400}, {40, 6000, 500}};
         for (int[] ph : phases) {
             if (best != null || System.nanoTime() > deadline) break;
             List<Nav.Node> nodes = nav.reachable(p.getBlockPos(), ph[0], ph[1], deadline);
@@ -162,11 +162,11 @@ public final class Planner {
                 double sc = n.cost * 0.7 + (pick ? ap.penalty(eye, focus) * APPROACH_W : 0) + (outsideWork(n.pos) ? 6.0 : 0) + centerDist(n.pos) * 0.35 - (n.pos.getY() > p.getBlockPos().getY() ? 0.5 : 0) - reachableCount(eye) * 0.4;
                 if (!pick) {      // chọn trong vài chỗ đứng khả thi đầu tiên, ưu tiên chỗ nằm TRONG vùng xây (đi vào giữa, không đứng rìa)
                     if (sc < insideScore) { insideScore = sc; inside = new Found(pl, n.path(), n.cost); }
-                    if (++feasible >= 24) break;
+                    if (++feasible >= 60) break;
                     continue;
                 }
                 if (sc < bestScore) { bestScore = sc; best = new Found(pl, n.path(), n.cost); }
-                if (++feasible >= 30) break;
+                if (++feasible >= 80) break;
             }
             if (!pick && inside != null) return inside;
         }

@@ -119,7 +119,7 @@ public final class Config {
         fastDelayTicks = 0;
         placePerTick = 9;
         blocksPerSecond = 60;
-        scanMsPerTick = 45;
+        scanMsPerTick = 90;
         swapHotbarSlot = Math.max(0, Math.min(8, swapHotbarSlot));
         reach = Math.max(2.5, Math.min(4.0, reach));
         fastRange = Math.max(1.0, Math.min(4.0, fastRange));

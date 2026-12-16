@@ -345,7 +345,7 @@ public final class Builder {
         onTick0(mc);
         refreshHud(mc);
         long ms = (System.nanoTime() - t0) / 1_000_000L;
-        if (enabled && ms > 80 && tick - tSlowAt > 200) {     // chẩn đoán FPS: báo khi 1 tick của mod quá nặng
+        if (enabled && ms > 250 && tick - tSlowAt > 200) {     // chẩn đoán FPS: báo khi 1 tick của mod quá nặng
             tSlowAt = tick;
             Util.chat(mc, "§eMod vừa chạy nặng " + ms + "ms trong 1 tick (" + diag + ").");
         }
@@ -384,7 +384,7 @@ public final class Builder {
         if (scanner.st == Scanner.St.RUNNING) {
             if (sw == null) scanner.st = Scanner.St.IDLE;
             else {
-                int ms = !enabled || waitFinal || layerCheckPending ? Config.scanMsPerTick : Math.max(1, Math.min(16, Config.scanMsPerTick / 3));
+                int ms = !enabled || waitFinal || layerCheckPending ? Config.scanMsPerTick : Math.max(1, Math.min(30, Config.scanMsPerTick / 3));
                 scanner.tick(mc, sw, (long) ms * 1_000_000L);
                 diag = "quét";
             }
@@ -978,7 +978,7 @@ public final class Builder {
      */
     private Task hubTask(MinecraftClient mc, WorldSchematic sw, List<Cand> cands) {
         if (tick < hubNext) return null;
-        hubNext = tick + 6;
+        hubNext = tick + 1;
         Map<Long, Cand> map = new HashMap<>();
         for (Cand c : cands) {
             if (c.act() != StateDiff.Act.PLACE || c.prio() != 0 || !supported(c)) continue;
@@ -986,8 +986,8 @@ public final class Builder {
         }
         if (map.isEmpty()) return null;
         long t0 = System.nanoTime();
-        long dl = t0 + 18_000_000L;
-        List<Nav.Node> nodes = new Nav(mc, sw).reachable(mc.player.getBlockPos(), 40, 2500, dl);
+        long dl = t0 + 70_000_000L;
+        List<Nav.Node> nodes = new Nav(mc, sw).reachable(mc.player.getBlockPos(), 40, 6000, dl);
         double R = Config.reach - 0.2, R2 = R * R;
         int ri = (int) Math.ceil(R);
         BlockPos.Mutable m = new BlockPos.Mutable();
@@ -1006,8 +1006,8 @@ public final class Builder {
         }
         if (scored.isEmpty()) return null;
         scored.sort((a, b) -> Double.compare((double) b[2], (double) a[2]));
-        long dl2 = System.nanoTime() + 20_000_000L;
-        for (int k = 0; k < Math.min(5, scored.size()) && System.nanoTime() < dl2; k++) {
+        long dl2 = System.nanoTime() + 60_000_000L;
+        for (int k = 0; k < Math.min(8, scored.size()) && System.nanoTime() < dl2; k++) {
             Nav.Node n = (Nav.Node) scored.get(k)[0];
             Vec3d eye = Planner.eyeAt(n.pos);
             List<Cand> inReach = new ArrayList<>();
@@ -1015,7 +1015,7 @@ public final class Builder {
             inReach.sort(this::order);
             int tried = 0;
             for (Cand c : inReach) {
-                if (++tried > 12) break;
+                if (++tried > 20) break;
                 BlockState schem = sw.getBlockState(c.pos());
                 Item item = itemOf(sw, c.pos(), schem);
                 if (item == Items.AIR) continue;
@@ -1342,7 +1342,7 @@ public final class Builder {
         }
         int n = targetFails.merge(t.pos, 1, Integer::sum);
         stack.clear();
-        nextActionTick = Math.max(nextActionTick, tick + 4);     // lỗi liên tiếp không được làm mod chạy tìm đường nặng mỗi tick
+        nextActionTick = Math.max(nextActionTick, tick + 2);     // lỗi liên tiếp không được làm mod chạy tìm đường nặng mỗi tick
         if (n >= Math.max(1, Config.layerRetries)) {
             blacklist.add(t.pos);
             giveUp.add(t.pos);             // cuối cùng sẽ thử lại một lần nữa
@@ -1367,12 +1367,12 @@ public final class Builder {
 
     /** Block kế bên vừa đặt (chờ server xác nhận) hoặc Printer đang đặt: chờ vài tick thay vì vội dựng giàn giáo kính. */
     private boolean waitForSupport(Task t) {
-        if (t.planWait >= 12) return false;
+        if (t.planWait >= 8) return false;
         boolean pending = Spoofer.busy() || PrinterBridge.active();
         for (Direction d : Direction.values()) if (recent.containsKey(t.pos.offset(d))) pending = true;
         if (!pending) return false;
         t.planWait++;
-        t.waitUntil = tick + 2;
+        t.waitUntil = tick + 1;
         return true;
     }
 
@@ -1437,11 +1437,11 @@ public final class Builder {
         Item si = pickScaffoldItem(mc);
         if (si == null) return false;
         Nav nav = new Nav(mc, sw);
-        long dl = System.nanoTime() + 20_000_000L;
+        long dl = System.nanoTime() + 60_000_000L;
         Nav.Node bestG = null;
         int bestH = 0;
         double bestC = Double.MAX_VALUE;
-        for (Nav.Node g : nav.reachable(mc.player.getBlockPos(), 12, 900, dl)) {
+        for (Nav.Node g : nav.reachable(mc.player.getBlockPos(), 12, 2500, dl)) {
             for (Direction d : Direction.Type.HORIZONTAL) {
                 BlockPos col = g.pos.offset(d);
                 for (int dy = 2; dy <= 5; dy++) {
