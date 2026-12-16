@@ -54,6 +54,8 @@ public final class Nav {
         return shape.getMax(Direction.Axis.Y) >= 0.999; // chỉ đứng trên block cao đủ 1.0 (để mắt đúng độ cao)
     }
 
+    public boolean solidFloor(BlockPos p) { return floorOk(p); }
+
     /** Tầng đang xây (Builder cập nhật). Ô nằm TRÊN tầng này chưa cần chừa -> được phép đứng lên block đã đặt để đi vào giữa công trình. */
     public static int buildLayer = Integer.MIN_VALUE;
 

@@ -31,7 +31,7 @@ public final class AliceHud {
         int x = 4, y = 4, w = 214;
         List<Builder.HudMat> mats = h.mats;
         int rows = Math.min(3, mats.size());
-        int ph = 161 + (mats.isEmpty() ? 12 : rows * 22) + 12;
+        int ph = 174 + (mats.isEmpty() ? 12 : rows * 22) + 12;
 
         c.fill(x - 1, y - 1, x + w + 1, y + ph + 1, BORDER);
         c.fill(x, y, x + w, y + ph, BG);
@@ -63,7 +63,9 @@ public final class AliceHud {
         int ec = h.eat.equals("ĐANG ĂN") ? AMBER : h.eat.equals("HẾT ĐỒ ĂN") ? RED : h.eat.equals("TẮT") ? MUTED : GREEN;
         c.drawTextWithShadow(tr, "Auto Eat: " + h.eat, x + 6, cy, ec); cy += 11;
         c.drawTextWithShadow(tr, "Tốc độ: " + String.format("%.1f", h.bps) + " block/giây  ·  FPS: " + h.fps, x + 6, cy, h.fps < 20 ? AMBER : MUTED); cy += 11;
-        c.drawTextWithShadow(tr, "Đang: " + h.diag, x + 6, cy, MUTED); cy += 13;
+        c.drawTextWithShadow(tr, "Đang: " + h.diag, x + 6, cy, MUTED); cy += 11;
+        String why = h.why.isEmpty() ? "Lý do: -" : "Lý do: " + tr.trimToWidth(h.why, w - 12 - tr.getWidth("Lý do: "));
+        c.drawTextWithShadow(tr, why, x + 6, cy, h.why.isEmpty() ? MUTED : AMBER); cy += 13;
 
         c.fill(x + 6, cy, x + w - 6, cy + 1, BORDER); cy += 4;
         if (mats.isEmpty()) {

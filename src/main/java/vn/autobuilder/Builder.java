@@ -56,6 +56,7 @@ public final class Builder {
         final Set<String> banned = new HashSet<>();
         int fails, replans, planWait, waitUntil;
         boolean climbed;
+        int standTicks;
         Nav.Node hub;
         int deadline;
         int aimSettle;
@@ -162,7 +163,7 @@ public final class Builder {
 
     public static final class HudData {
         public volatile boolean visible;
-        public volatile String diag = "", state = "IDLE", name = "-", region = "-", scan = "-", eat = "-";
+        public volatile String why = "", diag = "", state = "IDLE", name = "-", region = "-", scan = "-", eat = "-";
         public volatile int total, done, pct, layer = Integer.MIN_VALUE, layerTotal, layerLeft, invUsed, glass, fps, missTypes;
         public volatile double bps;
         public volatile List<HudMat> mats = List.of();
@@ -198,6 +199,7 @@ public final class Builder {
         h.invUsed = used;
         h.scan = scanning ? "đang quét " + (int) (scanner.progress() * 100) + "%" : scanner.st == Scanner.St.DONE ? "xong · " + scanner.found.size() + " vị trí" : "chưa quét";
         h.eat = AutoEat.status();
+        h.why = tick - whyTick < 300 ? whyText : "";
         h.diag = diag + (stack.isEmpty() ? "" : " · " + stack.peek().phase.name().toLowerCase());
         int[] b = scanner.bounds;
         if (b != null && curLayer != Integer.MIN_VALUE) {
@@ -369,6 +371,7 @@ public final class Builder {
                         && w.getBlockState(below.down()).getCollisionShape(w, below.down()).isEmpty()) { want = true; break outer; }
             }
         }
+        if (tick <= creepUntil) want = true;           // đang chìa mép: giữ ngồi
         if (want != sneakHeld) {
             mc.options.sneakKey.setPressed(want);
             sneakHeld = want;
@@ -1415,6 +1418,8 @@ public final class Builder {
         if (t.kind == Kind.PLACE && !t.scaffold && explained.add(t.pos)) {
             // ô chưa đặt được lúc này (chưa có điểm tựa / ở xa): hoãn êm, làm các ô khác trước – không spam chat
             unsupportedSkips++;
+            whyText = t.pos.toShortString() + ": " + Planner.explain(mc, mc.player.getEyePos(), t.pos, t.want, t.item);
+            whyTick = tick;
             if (tick - lastExplainTick > 400) {
                 lastExplainTick = tick;
                 Util.chat(mc, "§7Đang hoãn " + unsupportedSkips + " ô chưa có điểm tựa/ở xa – xây tới gần sẽ tự làm tiếp. (ô đầu: "
@@ -1425,7 +1430,8 @@ public final class Builder {
     }
 
     private final Set<BlockPos> explained = new HashSet<>();
-    private int unsupportedSkips, lastExplainTick = -1000;
+    private int unsupportedSkips, lastExplainTick = -1000, whyTick = -1000;
+    private String whyText = "";
 
     /**
      * Phần công trình đã xây nằm cao hơn mặt đất: dựng cột ngắn cạnh mép công trình rồi bước LÊN trên block đã đặt,
@@ -1563,8 +1569,42 @@ public final class Builder {
 
     // ------------------------------------------------------------------ AIM + bấm
 
+    private int creepUntil;
+
+    /** Bò chậm (ngồi) về phía (dx, dz) bằng phím tiến/lùi/trái/phải theo hướng đầu hiện tại. */
+    private void creepTo(MinecraftClient mc, double dx, double dz) {
+        ClientPlayerEntity p = mc.player;
+        creepUntil = tick + 2;
+        float want = (float) (MathHelper.atan2(dz, dx) * 57.2957795 - 90.0);
+        double rad = Math.toRadians(MathHelper.wrapDegrees(want - p.getYaw()));
+        double f = Math.cos(rad), sd = Math.sin(rad);
+        mc.options.forwardKey.setPressed(f > 0.38);
+        mc.options.backKey.setPressed(f < -0.38);
+        mc.options.rightKey.setPressed(sd > 0.38);
+        mc.options.leftKey.setPressed(sd < -0.38);
+        mc.options.sneakKey.setPressed(true);
+        sneakHeld = true;
+    }
+
+    private void creepStop(MinecraftClient mc) {
+        mc.options.forwardKey.setPressed(false);
+        mc.options.backKey.setPressed(false);
+        mc.options.leftKey.setPressed(false);
+        mc.options.rightKey.setPressed(false);
+        creepUntil = tick + 40;          // giữ ngồi thêm một lúc để không tuột khỏi mép
+    }
+
     private void aim(MinecraftClient mc, WorldSchematic sw, Task t) {
         ClientPlayerEntity p = mc.player;
+
+        // chỗ đứng chìa mép (bắc cầu): bò từ từ (ngồi) tới đúng toạ độ rồi mới đặt
+        if (t.found != null && t.found.stand() != null && t.standTicks >= 0) {
+            Vec3d st = t.found.stand();
+            double dx = st.x - p.getX(), dz = st.z - p.getZ();
+            if (Math.hypot(dx, dz) > 0.07 && ++t.standTicks < 80) { creepTo(mc, dx, dz); return; }
+            creepStop(mc);
+            t.standTicks = -1;
+        }
 
         // tính lại kế hoạch từ vị trí mắt THỰC TẾ
         Planner.Plan pl = solverFor(mc, t, Set.of()).solve(p.getEyePos(), Util.pos(p));

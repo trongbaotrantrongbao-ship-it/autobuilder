@@ -37,7 +37,37 @@ public final class Planner {
         public String key() { return clicked.asLong() + ":" + face.ordinal(); }
     }
 
-    public record Found(Plan plan, List<BlockPos> path, double cost) {}
+    /** stand != null: phải đứng CHÌA ra mép block (ngồi, kiểu bắc cầu) đúng tại toạ độ chân này mới đặt được. */
+    public record Found(Plan plan, List<BlockPos> path, double cost, Vec3d stand) {
+        public Found(Plan plan, List<BlockPos> path, double cost) { this(plan, path, cost, null); }
+    }
+
+    public static final double OVERHANG = 0.72;
+    public static final double SNEAK_EYE = 1.27;
+
+    /**
+     * Không có chỗ đứng bình thường nào đặt được (vd. block đầu tiên giữa trời: đứng giữa block thì mắt nằm "sau" mặt bên của nó):
+     * thử đứng chìa ra mép block, ngồi (mắt thấp 1.27) – đúng cách người chơi bắc cầu. Chỗ chìa phải trống và chân vẫn còn tựa lên block.
+     */
+    private static Found overhangSearch(Nav nav, List<Nav.Node> nodes, Solver s, long deadline) {
+        Found best = null;
+        double bs = Double.MAX_VALUE;
+        int checked = 0;
+        for (Nav.Node n : nodes) {
+            if (++checked > 200 || ((checked & 3) == 0 && System.nanoTime() > deadline)) break;
+            for (Direction d : Direction.Type.HORIZONTAL) {
+                BlockPos nb = n.pos.offset(d);
+                if (!nav.passable(nb) || !nav.passable(nb.up())) continue;
+                if (nav.solidFloor(nb.down())) continue;                 // có đất ở đó thì đi bình thường được, không cần chìa
+                Vec3d feet = new Vec3d(n.pos.getX() + 0.5 + d.getOffsetX() * OVERHANG, n.pos.getY(), n.pos.getZ() + 0.5 + d.getOffsetZ() * OVERHANG);
+                Vec3d eye = feet.add(0, SNEAK_EYE, 0);
+                Plan pl = s.solve(eye, feet);
+                if (pl == null) continue;
+                if (n.cost < bs) { bs = n.cost; best = new Found(pl, n.path(), n.cost, feet); }
+            }
+        }
+        return best;
+    }
 
     public interface Solver { Plan solve(Vec3d eye, Vec3d feet); }
 
@@ -146,9 +176,11 @@ public final class Planner {
         long deadline = System.nanoTime() + 90_000_000L;      // tối đa ~25ms mỗi lần tìm chỗ đứng: không bao giờ làm đứng hình game
         // pha 1: quanh người chơi; pha 2 (khi mục tiêu ở xa): tìm đường đi bộ tới tận chỗ có block cần đặt
         int[][] phases = {{8, 1500, 400}, {40, 6000, 500}};
+        List<Nav.Node> firstNodes = null;
         for (int[] ph : phases) {
             if (best != null || System.nanoTime() > deadline) break;
             List<Nav.Node> nodes = nav.reachable(p.getBlockPos(), ph[0], ph[1], deadline);
+            if (firstNodes == null) firstNodes = nodes;
             int checked = 0, feasible = 0;
             Found inside = null; double insideScore = insideBase;
             for (Nav.Node n : nodes) {
@@ -169,6 +201,10 @@ public final class Planner {
                 if (++feasible >= 80) break;
             }
             if (!pick && inside != null) return inside;
+        }
+        if (best == null && curFound == null && firstNodes != null) {
+            Found oh = overhangSearch(nav, firstNodes, s, System.nanoTime() + 40_000_000L);
+            if (oh != null) return oh;
         }
         return best != null ? best : curFound;
     }
