@@ -56,6 +56,7 @@ public final class Builder {
         final Set<String> banned = new HashSet<>();
         int fails, replans, planWait, waitUntil;
         boolean climbed;
+        Nav.Node hub;
         int deadline;
         int aimSettle;
         BlockState before;
@@ -161,7 +162,7 @@ public final class Builder {
 
     public static final class HudData {
         public volatile boolean visible;
-        public volatile String state = "IDLE", name = "-", region = "-", scan = "-", eat = "-";
+        public volatile String diag = "", state = "IDLE", name = "-", region = "-", scan = "-", eat = "-";
         public volatile int total, done, pct, layer = Integer.MIN_VALUE, layerTotal, layerLeft, invUsed, glass, fps, missTypes;
         public volatile double bps;
         public volatile List<HudMat> mats = List.of();
@@ -197,10 +198,11 @@ public final class Builder {
         h.invUsed = used;
         h.scan = scanning ? "đang quét " + (int) (scanner.progress() * 100) + "%" : scanner.st == Scanner.St.DONE ? "xong · " + scanner.found.size() + " vị trí" : "chưa quét";
         h.eat = AutoEat.status();
+        h.diag = diag + (stack.isEmpty() ? "" : " · " + stack.peek().phase.name().toLowerCase());
         int[] b = scanner.bounds;
         if (b != null && curLayer != Integer.MIN_VALUE) {
             int height = b[4] - b[1] + 1, rel = curLayer - b[1];
-            h.region = finished ? "Hoàn thiện" : rel == 0 ? "Nền móng" : rel >= height - Math.max(1, height / 6) ? "Mái" : "Thân công trình (" + (rel + 1) + "/" + height + ")";
+            h.region = finished ? "Hoàn thiện" : rel == 0 ? "Nền móng" : rel >= height - Math.max(1, height / 6) ? "Mái" : "Thân (" + (rel + 1) + "/" + height + ")";
         } else h.region = finished ? "Hoàn thiện" : "-";
         int dt = tick - lastHudTick;
         if (dt >= 20) { bps = (placeCount - lastHudCount) * 20.0 / dt; lastHudCount = placeCount; lastHudTick = tick; }
@@ -301,7 +303,7 @@ public final class Builder {
             targetFails.clear(); blacklist.clear(); badSpots.clear(); stack.clear();
             buyTries.clear(); unobtainable.clear(); skippedByItem.clear(); rescanIn = 100; cleaningUp = false; cleanTarget = null;
             deferred.clear(); curLayer = Integer.MIN_VALUE; layerLeft = 0; layerRound = 0; restockItem = null; restockBusy = false;
-            skippedPos.clear(); recent.clear(); recentKey.clear(); fastFails.clear(); fastBanned.clear(); escaping = false; escapeCount = 0; cleanFinal = false; cleanedForLayer = Integer.MIN_VALUE;
+            skippedPos.clear(); recent.clear(); recentKey.clear(); fastFails.clear(); fastBanned.clear(); hubBad.clear(); explained.clear(); unsupportedSkips = 0; hubNext = 0; escaping = false; escapeCount = 0; cleanFinal = false; cleanedForLayer = Integer.MIN_VALUE;
             refYaw = mc.player.getYaw(); layerCheckPending = false; layerCheckedFor = Integer.MIN_VALUE; lastCollectTick = -1; Planner.workBox = null;
             placedPos.clear(); fixTries.clear(); chestTried.clear(); wandering = false; lastPlaced = -1; lastProgress = tick;
             digFails.clear(); digDone.clear(); lastKey.clear(); badKeys.clear(); strictReal.clear(); wrongDig.clear(); giveUp.clear();
@@ -382,7 +384,7 @@ public final class Builder {
         if (scanner.st == Scanner.St.RUNNING) {
             if (sw == null) scanner.st = Scanner.St.IDLE;
             else {
-                int ms = !enabled || waitFinal || layerCheckPending ? Config.scanMsPerTick : Math.max(1, Math.min(6, Config.scanMsPerTick / 2));
+                int ms = !enabled || waitFinal || layerCheckPending ? Config.scanMsPerTick : Math.max(1, Math.min(16, Config.scanMsPerTick / 3));
                 scanner.tick(mc, sw, (long) ms * 1_000_000L);
                 diag = "quét";
             }
@@ -493,7 +495,7 @@ public final class Builder {
             lastProgress = tick;
             return;
         }
-        if (tick - lastProgress < 160) return;
+        if (tick - lastProgress < 100) return;
         lastProgress = tick;
 
         Task cur = stack.peek();
@@ -505,16 +507,10 @@ public final class Builder {
         mover.stop(mc);
         mc.options.jumpKey.setPressed(false);
         badSpots.clear();
+        lastCollectTick = -1;
+        hubNext = 0;
         if (startEscape(mc, sw)) return;
-
-        Nav nav = new Nav(mc, sw);
-        List<Nav.Node> far = new ArrayList<>();
-        for (Nav.Node n : nav.reachable(mc.player.getBlockPos(), 10, 400, System.nanoTime() + 10_000_000L)) if (n.cost >= 3 && n.cost <= 9 && !Planner.outsideWork(n.pos)) far.add(n);
-        if (far.isEmpty()) return;
-        Nav.Node n = far.get(rng.nextInt(far.size()));
-        mover.follow(n.path());
-        wandering = true;
-        Util.chat(mc, "Bị kẹt – đổi chỗ đứng và lập kế hoạch lại.");
+        diag = "chọn lại chỗ đứng";          // không đi lang thang ngẫu nhiên nữa: lần chọn việc kế tiếp tự tìm chỗ đứng tối ưu
     }
 
     private boolean fixable(ClientWorld w, BlockPos pos) {
@@ -879,6 +875,8 @@ public final class Builder {
     /** Bị kẹt (cột giàn giáo, hộp kín...) -> tự tìm đường ra, đào những gì đào được (không động vào đá đỏ). */
     private boolean startEscape(MinecraftClient mc, WorldSchematic sw) {
         if (escapeCount >= 6) return false;
+        BlockPos under = mc.player.getBlockPos().down();       // đang đứng trên chính công trình / sàn vừa xây: không phải "kẹt"
+        if (!scaffolds.contains(under) && (placedPos.contains(under) || !sw.getBlockState(under).isAir())) return false;
         Nav nav = new Nav(mc, sw);
         List<Nav.RStep> path = nav.escape(mc.player.getBlockPos(), scaffolds, 4000);
         if (path == null || path.isEmpty()) return false;
@@ -961,9 +959,76 @@ public final class Builder {
     private Task pickTask(MinecraftClient mc, WorldSchematic sw) {
         List<Cand> cands = collect(mc, sw);
         if (cands == null) return null;
+        if (Config.autoMove) {
+            Task ht = hubTask(mc, sw, cands);
+            if (ht != null) return ht;
+        }
         Cand best = null;
         for (Cand c : cands) if (best == null || order(c, best) < 0) best = c;
         return makeTask(mc, sw, best);
+    }
+
+    private int hubNext;
+    private final Map<BlockPos, Integer> hubBad = new HashMap<>();
+
+    /**
+     * Chọn CHỖ ĐỨNG TỐI ƯU: trong các ô đi bộ tới được, ô nào có nhiều block (đã có điểm tựa thật) nằm trong tầm với nhất
+     * (trừ chút công đi bộ). Rồi đi tới đó và đặt hết cụm block quanh đó từ một chỗ. Chỉ xét block ĐÃ có điểm tựa nên công trình
+     * lớn dần từ chỗ đã xây ra xung quanh, không chạy tới ô trơ trọi ở xa.
+     */
+    private Task hubTask(MinecraftClient mc, WorldSchematic sw, List<Cand> cands) {
+        if (tick < hubNext) return null;
+        hubNext = tick + 6;
+        Map<Long, Cand> map = new HashMap<>();
+        for (Cand c : cands) {
+            if (c.act() != StateDiff.Act.PLACE || c.prio() != 0 || !supported(c)) continue;
+            map.put(c.pos().asLong(), c);
+        }
+        if (map.isEmpty()) return null;
+        long t0 = System.nanoTime();
+        long dl = t0 + 18_000_000L;
+        List<Nav.Node> nodes = new Nav(mc, sw).reachable(mc.player.getBlockPos(), 40, 2500, dl);
+        double R = Config.reach - 0.2, R2 = R * R;
+        int ri = (int) Math.ceil(R);
+        BlockPos.Mutable m = new BlockPos.Mutable();
+        List<Object[]> scored = new ArrayList<>();
+        int checked = 0;
+        for (Nav.Node n : nodes) {
+            if ((++checked & 15) == 0 && System.nanoTime() > dl) break;
+            if (n.cost == 0 || hubBad.getOrDefault(n.pos, 0) > tick) continue;
+            Vec3d eye = Planner.eyeAt(n.pos);
+            int ex = MathHelper.floor(eye.x), ey = MathHelper.floor(eye.y), ez = MathHelper.floor(eye.z), cnt = 0;
+            for (int dx = -ri; dx <= ri; dx++) for (int dy = -ri; dy <= ri; dy++) for (int dz = -ri; dz <= ri; dz++) {
+                m.set(ex + dx, ey + dy, ez + dz);
+                if (map.containsKey(m.asLong()) && Vec3d.ofCenter(m).squaredDistanceTo(eye) <= R2) cnt++;
+            }
+            if (cnt > 0) scored.add(new Object[]{n, cnt, Math.min(cnt, 30) - n.cost * 0.15});
+        }
+        if (scored.isEmpty()) return null;
+        scored.sort((a, b) -> Double.compare((double) b[2], (double) a[2]));
+        long dl2 = System.nanoTime() + 20_000_000L;
+        for (int k = 0; k < Math.min(5, scored.size()) && System.nanoTime() < dl2; k++) {
+            Nav.Node n = (Nav.Node) scored.get(k)[0];
+            Vec3d eye = Planner.eyeAt(n.pos);
+            List<Cand> inReach = new ArrayList<>();
+            for (Cand c : map.values()) if (Vec3d.ofCenter(c.pos()).squaredDistanceTo(eye) <= R2) inReach.add(c);
+            inReach.sort(this::order);
+            int tried = 0;
+            for (Cand c : inReach) {
+                if (++tried > 12) break;
+                BlockState schem = sw.getBlockState(c.pos());
+                Item item = itemOf(sw, c.pos(), schem);
+                if (item == Items.AIR) continue;
+                Planner.Plan pl = Planner.solvePlace(mc, eye, Planner.feetAt(n.pos), c.pos(), schem, item, Set.of(),
+                        badKeys.getOrDefault(c.pos(), Set.of()), null);
+                if (pl == null || Planner.isSpoofed(pl)) continue;
+                Task t = makeTask(mc, sw, c);
+                if (t != null) { t.hub = n; diag = "đi tới chỗ đứng tối ưu (" + scored.get(k)[1] + " block)"; }
+                return t;
+            }
+            hubBad.put(n.pos, tick + 200);
+        }
+        return null;
     }
 
     /** Danh sách việc của tầng thấp nhất còn việc (null = hết việc, hoặc đang dọn giàn giáo giữa tầng). */
@@ -1316,6 +1381,12 @@ public final class Builder {
     private void plan(MinecraftClient mc, WorldSchematic sw, Task t) {
         if (tick < t.waitUntil) return;
         if (t.item != null && !haveOrBuy(mc, t.item, t)) return;
+        if (t.hub != null) {                       // đã chọn sẵn chỗ đứng tối ưu: đi thẳng tới đó
+            Nav.Node hn = t.hub;
+            t.hub = null;
+            List<BlockPos> path = hn.path();
+            if (!path.isEmpty()) { mover.follow(path); t.phase = Phase.MOVE; return; }
+        }
 
         List<Vec3d> pend = new ArrayList<>();
         if (lastCollect != null) {
@@ -1342,13 +1413,19 @@ public final class Builder {
         if (tryPillar(mc, sw, t)) return;
         if (startEscape(mc, sw)) return;          // có thể đang bị kẹt trên cột / trong hộp kín
         if (t.kind == Kind.PLACE && !t.scaffold && explained.add(t.pos)) {
-            Util.chat(mc, "§eKhông đặt được " + t.want.getBlock().getName().getString() + " tại " + t.pos.toShortString() + " – điểm tựa từng hướng: "
-                    + Planner.explain(mc, mc.player.getEyePos(), t.pos, t.want, t.item));
+            // ô chưa đặt được lúc này (chưa có điểm tựa / ở xa): hoãn êm, làm các ô khác trước – không spam chat
+            unsupportedSkips++;
+            if (tick - lastExplainTick > 400) {
+                lastExplainTick = tick;
+                Util.chat(mc, "§7Đang hoãn " + unsupportedSkips + " ô chưa có điểm tựa/ở xa – xây tới gần sẽ tự làm tiếp. (ô đầu: "
+                        + t.pos.toShortString() + ")");
+            }
         }
         fail(mc, t, "không tìm được cách đặt hợp lệ (không xuyên tường, trong 4 block)");
     }
 
     private final Set<BlockPos> explained = new HashSet<>();
+    private int unsupportedSkips, lastExplainTick = -1000;
 
     /**
      * Phần công trình đã xây nằm cao hơn mặt đất: dựng cột ngắn cạnh mép công trình rồi bước LÊN trên block đã đặt,

@@ -162,7 +162,7 @@ public final class Nav {
     public List<RStep> escape(BlockPos start, Set<BlockPos> scaffolds, int maxNodes) {
         Set<BlockPos> own = new HashSet<>();
         for (Node n : reachable(start, 12, 150)) own.add(n.pos);
-        if (own.size() >= 150) return null;                       // đang ở chỗ thoáng, không kẹt
+        if (own.size() >= 12) return null;                        // còn chỗ đi lại (sàn công trình đang xây cũng tính) -> không kẹt
 
         PriorityQueue<EN> pq = new PriorityQueue<>(Comparator.comparingDouble(e -> e.cost));
         Map<BlockPos, Double> best = new HashMap<>();

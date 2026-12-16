@@ -222,51 +222,12 @@ public class MenuScreen extends Screen {
 
     // ----------------------------------------------------------------- tab Tốc độ
     private void tabSpeed(DrawContext c, int x, int y, int w, int h) {
-        int bw = (w - 16) / 3;
-        button(c, x, y, bw, 18, "Như video", GREEN, true, () -> {
-            Config.fastMode = true; Config.placePerTick = 4; Config.blocksPerSecond = 13; Config.fastRange = 4.0; Config.fastDelayTicks = 0;
-            Config.adjustDelayTicks = 1; Config.aimSettleTicks = 0; Config.aimSpeed = 90; toast("Đã chọn: như video (nhanh)");
-        });
-        button(c, x + bw + 8, y, bw, 18, "Vừa", ACCENT, true, () -> {
-            Config.fastMode = false; Config.delayTicks = 2; Config.adjustDelayTicks = 3;
-            Config.aimSpeed = 40; Config.aimSettleTicks = 1; toast("Đã chọn: vừa");
-        });
-        button(c, x + 2 * (bw + 8), y, bw, 18, "Chậm / an toàn", AMBER, true, () -> {
-            Config.fastMode = false; Config.delayTicks = 6; Config.adjustDelayTicks = 6;
-            Config.aimSpeed = 20; Config.aimSettleTicks = 3; toast("Đã chọn: chậm, an toàn");
-        });
-        y += 24;
-        toggle(c, x, y, w, "Đặt nhanh (nhiều block/tick, không chờ xoay)", Config.fastMode, v -> Config.fastMode = v);
-        y += 20;
-        if (Config.fastMode) {
-            slider(c, x, y, w, "Số block mỗi tick", 1, 30, Config.placePerTick, Config.placePerTick + " block/tick  (~" + (Config.placePerTick * 20) + "/s)",
-                    v -> Config.placePerTick = (int) Math.round(v));
-            y += 24;
-            slider(c, x, y, w, "Bán kính đặt nhanh", 1, 4, Config.fastRange, String.format("%.1f block (tối đa 4)", Config.fastRange),
-                    v -> Config.fastRange = Math.round(v * 2) / 2.0);
-            y += 24;
-            slider(c, x, y, w, "Tốc độ đặt", 1, 60, Config.blocksPerSecond, Config.blocksPerSecond >= 60 ? "không giới hạn" : Config.blocksPerSecond + " block/giây  (10 block ≈ " + String.format("%.2f", 10.0 / Config.blocksPerSecond) + "s)",
-                    v -> Config.blocksPerSecond = (int) Math.round(v));
-            y += 24;
-        } else {
-            slider(c, x, y, w, "Delay giữa các khối", 0, 20, Config.delayTicks,
-                    Config.delayTicks + " tick  (" + String.format("%.2f", Config.delayTicks * 0.05) + "s)",
-                    v -> Config.delayTicks = (int) Math.round(v));
-            y += 24;
-            slider(c, x, y, w, "Tốc độ xoay đầu", 5, 180, Config.aimSpeed, Config.aimSpeed + " độ/tick",
-                    v -> Config.aimSpeed = (int) Math.round(v));
-            y += 24;
-        }
+        line(c, x, y, "Tốc độ đặt / xoay đầu / quét: LUÔN ở mức tối đa (đã bỏ các thanh chỉnh).", GREEN); y += 14;
+        line(c, x, y, "Mod vẫn tuân thủ: tầm với ≤ 4 block, không đặt xuyên tường.", TEXT); y += 20;
         slider(c, x, y, w, "Bán kính đặt (hình cầu, tối đa 4)", 2.5, 4.0, Config.reach, String.format("%.1f block", Config.reach),
                 v -> Config.reach = Math.round(v * 10) / 10.0);
         y += 24;
-        slider(c, x, y, w, "Delay khi chỉnh (repeater...)", 0, 20, Config.adjustDelayTicks,
-                Config.adjustDelayTicks + " tick", v -> Config.adjustDelayTicks = (int) Math.round(v));
-        y += 24;
-        slider(c, x, y, w, "Tốc độ quét", 2, 45, Config.scanMsPerTick, Config.scanMsPerTick + " ms/tick",
-                v -> Config.scanMsPerTick = (int) Math.round(v));
-        y += 24;
-        slider(c, x, y, w, "Độ trễ xem /ah", 0, 40, Config.ahDelayTicks, Config.ahDelayTicks + " tick",
+        slider(c, x, y, w, "Độ trễ xem /ah (chỉ ảnh hưởng việc mua đồ)", 0, 40, Config.ahDelayTicks, Config.ahDelayTicks + " tick",
                 v -> Config.ahDelayTicks = (int) Math.round(v));
     }
 

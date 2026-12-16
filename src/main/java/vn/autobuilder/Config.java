@@ -110,15 +110,19 @@ public final class Config {
         scanRadius = Math.max(4, Math.min(96, scanRadius));
         scanUp = Math.max(0, Math.min(96, scanUp));
         scanDown = Math.max(0, Math.min(96, scanDown));
-        aimSpeed = Math.max(5, Math.min(180, aimSpeed));
-        aimSettleTicks = Math.max(0, Math.min(10, aimSettleTicks));
-        delayTicks = Math.max(1, Math.min(40, delayTicks));
-        adjustDelayTicks = Math.max(1, Math.min(40, adjustDelayTicks));
+        // tốc độ đặt LUÔN tối đa (đã bỏ các thanh chỉnh tốc độ): ghi đè cả giá trị cũ trong file cấu hình
+        aimSpeed = 180;
+        aimSettleTicks = 0;
+        delayTicks = 0;
+        adjustDelayTicks = 1;
+        fastMode = true;
+        fastDelayTicks = 0;
+        placePerTick = 9;
+        blocksPerSecond = 60;
+        scanMsPerTick = 45;
         swapHotbarSlot = Math.max(0, Math.min(8, swapHotbarSlot));
         reach = Math.max(2.5, Math.min(4.0, reach));
         fastRange = Math.max(1.0, Math.min(4.0, fastRange));
-        placePerTick = Math.max(1, Math.min(30, placePerTick));
-        blocksPerSecond = Math.max(1, Math.min(60, blocksPerSecond));
         maxPages = Math.max(30, Math.min(200, maxPages));      // đủ trang để gom đủ số lượng cần
     }
 

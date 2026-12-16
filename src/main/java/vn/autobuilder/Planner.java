@@ -99,7 +99,7 @@ public final class Planner {
         int n = 0;
         double r2 = (Config.reach - 0.15) * (Config.reach - 0.15);
         for (Vec3d v : pending) if (v.squaredDistanceTo(eye) <= r2) n++;
-        return Math.min(n, 40);
+        return Math.min(n, 60);
     }
 
     /** Khoảng cách ngang tới tâm vùng xây (đứng gần giữa tiện đặt hơn, đỡ phải đi vòng rìa). */
@@ -159,7 +159,7 @@ public final class Planner {
                 if (++checked > ph[2]) break;
                 Plan pl = s.solve(eye, feetAt(n.pos));
                 if (pl == null) continue;
-                double sc = n.cost * 0.7 + (pick ? ap.penalty(eye, focus) * APPROACH_W : 0) + (outsideWork(n.pos) ? 6.0 : 0) + centerDist(n.pos) * 0.35 - (n.pos.getY() > p.getBlockPos().getY() ? 0.5 : 0) - reachableCount(eye) * 0.25;
+                double sc = n.cost * 0.7 + (pick ? ap.penalty(eye, focus) * APPROACH_W : 0) + (outsideWork(n.pos) ? 6.0 : 0) + centerDist(n.pos) * 0.35 - (n.pos.getY() > p.getBlockPos().getY() ? 0.5 : 0) - reachableCount(eye) * 0.4;
                 if (!pick) {      // chọn trong vài chỗ đứng khả thi đầu tiên, ưu tiên chỗ nằm TRONG vùng xây (đi vào giữa, không đứng rìa)
                     if (sc < insideScore) { insideScore = sc; inside = new Found(pl, n.path(), n.cost); }
                     if (++feasible >= 24) break;
