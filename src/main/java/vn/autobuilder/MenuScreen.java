@@ -51,7 +51,7 @@ public class MenuScreen extends Screen {
 
     private int mouseX, mouseY;
 
-    public MenuScreen() { super(Text.literal("AutoBuilder")); }
+    public MenuScreen() { super(Text.literal("ALICE AUTOBUILD PLUS")); }
 
     @Override public boolean shouldPause() { return false; }
 
@@ -82,12 +82,13 @@ public class MenuScreen extends Screen {
         // header
         c.fillGradient(px, py, px + pw, py + 24, 0xFF1B2433, 0xFF141A24);
         c.fill(px, py + 24, px + pw, py + 25, ACCENT);
-        c.drawTextWithShadow(textRenderer, "AutoBuilder", px + 10, py + 8, TEXT);
-        c.drawTextWithShadow(textRenderer, "v" + net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("autobuilder").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse(""), px + 10 + textRenderer.getWidth("AutoBuilder ") + 2, py + 8, MUTED);
+        c.drawTextWithShadow(textRenderer, "ALICE AUTOBUILD PLUS", px + 10, py + 8, TEXT);
+        c.drawTextWithShadow(textRenderer, "v" + net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("autobuilder").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse(""), px + 10 + textRenderer.getWidth("ALICE AUTOBUILD PLUS ") + 2, py + 8, MUTED);
 
         Builder b = AutoBuilderMod.BUILDER;
         String st; int stc;
-        if (b.isEnabled()) { st = "ĐANG XÂY"; stc = GREEN; }
+        if (b.isEnabled() && b.paused) { st = "TẠM DỪNG"; stc = AMBER; }
+        else if (b.isEnabled()) { st = "ĐANG XÂY"; stc = GREEN; }
         else if (b.scanner.st == Scanner.St.RUNNING) { st = "ĐANG QUÉT " + (int) (b.scanner.progress() * 100) + "%"; stc = AMBER; }
         else { st = "ĐÃ DỪNG"; stc = MUTED; }
         int sw = textRenderer.getWidth(st);
@@ -135,7 +136,9 @@ public class MenuScreen extends Screen {
 
         boolean on = b.isEnabled();
         if (on) {
-            button(c, x, y, w, 22, "DỪNG XÂY", RED, true, () -> b.setEnabled(mc, false));
+            int half = (w - 6) / 2;
+            button(c, x, y, half, 22, b.paused ? "TIẾP TỤC" : "TẠM DỪNG", AMBER, true, () -> b.setPaused(mc, !b.paused));
+            button(c, x + half + 6, y, half, 22, "DỪNG XÂY", RED, true, () -> b.setEnabled(mc, false));
         } else {
             button(c, x, y, w, 22, "BẮT ĐẦU XÂY", GREEN, true, () -> {
                 String err = b.startBuild(mc);
@@ -156,8 +159,12 @@ public class MenuScreen extends Screen {
         y += 18;
         if (w < 250) { toggle(c, x, y, col, "Tự di chuyển", Config.autoMove, v -> Config.autoMove = v); y += 18; }
         toggle(c, x, y, col, "Tự mua đồ qua /ah", Config.autoBuy, v -> Config.autoBuy = v);
+        if (w >= 250) toggle(c, x2, y, col, "Auto Eat (tự ăn)", Config.autoEat, v -> Config.autoEat = v);
+        y += 18;
+        toggle(c, x, y, col, "Bảng ALICE trên màn hình", Config.showHud, v -> Config.showHud = v);
         if (w >= 250) toggle(c, x2, y, col, "Hiện khung phạm vi", Config.showFrame, v -> Config.showFrame = v);
         y += 18;
+        if (w < 250) { toggle(c, x, y, col, "Auto Eat (tự ăn)", Config.autoEat, v -> Config.autoEat = v); y += 18; }
         if (w < 250) { toggle(c, x, y, col, "Hiện khung phạm vi", Config.showFrame, v -> Config.showFrame = v); y += 18; }
         y += 6;
 

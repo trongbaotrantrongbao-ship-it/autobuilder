@@ -69,6 +69,28 @@ public final class Region {
         return cache;
     }
 
+    private static String nameCache = "";
+    private static long nameAt;
+
+    /** Tên schematic đang bật trong Litematica (nếu đọc được). */
+    public static String schematicName() {
+        long now = System.currentTimeMillis();
+        if (now - nameAt < 2000) return nameCache;
+        nameAt = now;
+        try {
+            Class<?> dm = Class.forName("fi.dy.masa.litematica.data.DataManager");
+            Object mgr = dm.getMethod("getSchematicPlacementManager").invoke(null);
+            Object all = mgr.getClass().getMethod("getAllSchematicsPlacements").invoke(mgr);
+            for (Object pl : (Collection<?>) all) {
+                Boolean en = callBool(pl, "isEnabled");
+                if (en != null && !en) continue;
+                Object n = call(pl, "getName");
+                if (n != null && !n.toString().isBlank()) { nameCache = n.toString(); return nameCache; }
+            }
+        } catch (Throwable ignored) {}
+        return nameCache;
+    }
+
     private static Object call(Object o, String m) {
         try { return o.getClass().getMethod(m).invoke(o); } catch (Throwable t) { return null; }
     }

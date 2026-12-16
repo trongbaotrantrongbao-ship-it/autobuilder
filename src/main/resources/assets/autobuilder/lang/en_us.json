@@ -1,5 +1,6 @@
 {
   "key.autobuilder.toggle": "Bật/tắt xây",
-  "key.autobuilder.menu": "Mở menu AutoBuilder",
+  "key.autobuilder.menu": "Mở menu ALICE AutoBuild Plus",
+  "key.autobuilder.pause": "Tạm dừng / tiếp tục xây",
   "key.category.autobuilder.main": "AutoBuilder"
 }

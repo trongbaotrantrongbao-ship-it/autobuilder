@@ -21,6 +21,9 @@ public final class Config {
     public static boolean scanWholeSchematic = true; // quét TOÀN BỘ vùng schematic của Litematica (không phụ thuộc vị trí người chơi)
     public static boolean lockAnchor = false; // khóa tâm vùng quét tại một điểm
     public static int anchorX = 0, anchorY = 64, anchorZ = 0;
+    public static boolean showHud = true;     // bảng ALICE AUTOBUILD PLUS trên màn hình
+    public static boolean autoEat = true;     // tự ăn khi đói
+    public static int eatBelow = 6;           // ăn khi thanh đói <= số này (6 = sắp không chạy nhanh được)
     public static boolean showFrame = true;   // hiện khung phạm vi trong thế giới
 
     // ---- tốc độ

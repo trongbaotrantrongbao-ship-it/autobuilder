@@ -149,6 +149,75 @@ public final class Builder {
 
     public Builder() { Planner.scaffoldCells = scaffolds; Planner.realOnly = strictReal; Planner.placedSupport = placedPos; Planner.unconfirmed = recent.keySet(); }
 
+    // ---- ALICE: dữ liệu cho bảng HUD, tạm dừng, đếm tốc độ
+    public boolean paused;
+    private int placeCount, lastHudCount, lastHudTick, layerTotal, hudTick;
+    private double bps;
+    private net.minecraft.world.World supW;
+    private final Map<BlockPos, Boolean> supMemo = new HashMap<>();
+    private int supTick = -1;
+
+    public record HudMat(Item item, String name, int need, int have, int missing) {}
+
+    public static final class HudData {
+        public volatile boolean visible;
+        public volatile String state = "IDLE", name = "-", region = "-", scan = "-", eat = "-";
+        public volatile int total, done, pct, layer = Integer.MIN_VALUE, layerTotal, layerLeft, invUsed, glass, fps, missTypes;
+        public volatile double bps;
+        public volatile List<HudMat> mats = List.of();
+    }
+
+    public final HudData hud = new HudData();
+
+    public void setPaused(MinecraftClient mc, boolean p) {
+        if (!enabled || p == paused) return;
+        paused = p;
+        if (p) { mover.stop(mc); if (sneakHeld) { mc.options.sneakKey.setPressed(false); sneakHeld = false; } mc.options.jumpKey.setPressed(false); }
+        Util.chat(mc, p ? "§eTẠM DỪNG§r – bấm lại để tiếp tục (tiến độ vẫn giữ nguyên)." : "§aTIẾP TỤC XÂY§r.");
+    }
+
+    private void markPlaced(BlockPos p) { if (placedPos.add(p)) placeCount++; }
+
+    /** Cập nhật dữ liệu bảng HUD (nhẹ: tính mỗi 10 tick; danh sách vật liệu mỗi 40 tick). */
+    private void refreshHud(MinecraftClient mc) {
+        HudData h = hud;
+        if (mc.player == null) return;
+        boolean scanning = scanner.st == Scanner.St.RUNNING;
+        h.visible = enabled || scanning;
+        if (!h.visible) return;
+        if (++hudTick % 10 != 1) return;
+        h.state = !enabled ? "SCANNING" : paused ? "PAUSED" : (finished ? "COMPLETED" : "BUILDING");
+        h.name = Region.schematicName().isEmpty() ? "-" : Region.schematicName();
+        h.total = workTotal; h.done = Math.max(0, workTotal - pendingNow); h.pct = percent();
+        h.layer = curLayer; h.layerLeft = layerLeft;
+        layerTotal = Math.max(layerTotal, layerLeft);
+        h.layerTotal = layerTotal; h.glass = scaffolds.size(); h.fps = mc.getCurrentFps();
+        int used = 0;
+        for (ItemStack s : mc.player.getInventory().getMainStacks()) if (!s.isEmpty()) used++;
+        h.invUsed = used;
+        h.scan = scanning ? "đang quét " + (int) (scanner.progress() * 100) + "%" : scanner.st == Scanner.St.DONE ? "xong · " + scanner.found.size() + " vị trí" : "chưa quét";
+        h.eat = AutoEat.status();
+        int[] b = scanner.bounds;
+        if (b != null && curLayer != Integer.MIN_VALUE) {
+            int height = b[4] - b[1] + 1, rel = curLayer - b[1];
+            h.region = finished ? "Hoàn thiện" : rel == 0 ? "Nền móng" : rel >= height - Math.max(1, height / 6) ? "Mái" : "Thân công trình (" + (rel + 1) + "/" + height + ")";
+        } else h.region = finished ? "Hoàn thiện" : "-";
+        int dt = tick - lastHudTick;
+        if (dt >= 20) { bps = (placeCount - lastHudCount) * 20.0 / dt; lastHudCount = placeCount; lastHudTick = tick; }
+        h.bps = bps;
+        if (hudTick % 4 == 1 && scanner.st == Scanner.St.DONE) {
+            List<HudMat> list = new ArrayList<>();
+            int types = 0;
+            for (Map.Entry<Item, Integer> e : scanner.required.entrySet()) {
+                int have = Util.count(mc.player, e.getKey());
+                int miss = Math.max(0, e.getValue() - have);
+                if (miss > 0) { types++; list.add(new HudMat(e.getKey(), Util.englishName(e.getKey()), e.getValue(), have, miss)); }
+            }
+            list.sort((x, y) -> Integer.compare(y.missing(), x.missing()));
+            h.mats = list; h.missTypes = types;
+        }
+    }
+
     public boolean isEnabled() { return enabled; }
     public boolean isApproved() { return approved; }
     public double budgetCap() { return budgetCap; }
@@ -238,9 +307,12 @@ public final class Builder {
             digFails.clear(); digDone.clear(); lastKey.clear(); badKeys.clear(); strictReal.clear(); wrongDig.clear(); giveUp.clear();
             PrinterBridge.apply(true); reviveRounds = 0; finished = false; idleWait = false; endChecked = false; waitFinal = false; lookPoint = null; mover.lockYaw = false;
             workTotal = Math.max(1, targets.size()); pendingNow = targets.size(); lastPct = 0;
+            paused = false; placeCount = 0; lastHudCount = 0; lastHudTick = tick; layerTotal = 0; bps = 0;
             Util.chat(mc, "§aBẮT ĐẦU XÂY§r – " + targets.size() + " vị trí, từng tầng từ dưới lên"
                     + (approved ? "." : " (chỉ dùng đồ có sẵn trong kho)."));
         } else {
+            paused = false;
+            AutoEat.reset(mc);
             buyer.cancel(mc);
             AutoBuilderMod.CHESTS.cancel(mc);
             wandering = false;
@@ -269,6 +341,7 @@ public final class Builder {
     public void onTick(MinecraftClient mc) {
         long t0 = System.nanoTime();
         onTick0(mc);
+        refreshHud(mc);
         long ms = (System.nanoTime() - t0) / 1_000_000L;
         if (enabled && ms > 80 && tick - tSlowAt > 200) {     // chẩn đoán FPS: báo khi 1 tick của mod quá nặng
             tSlowAt = tick;
@@ -330,11 +403,13 @@ public final class Builder {
         }
         chestWasBusy = cb;
 
-        if (!enabled) return;
+        if (!enabled) { AutoEat.reset(mc); return; }
+        if (paused) { mover.stop(mc); lastProgress = tick; return; }
         if (buyer.busy() || cb) { mover.stop(mc); lastProgress = tick; return; }
         if (restockItem != null && mc.currentScreen == null) { mover.stop(mc); tick++; lastProgress = tick; restockStep(mc); return; }
         if (mc.currentScreen != null) return;
         if (sw == null) { Util.status(mc, "Chưa nạp schematic Litematica."); return; }
+        if (AutoEat.tick(mc)) { mover.stop(mc); lastProgress = tick; Util.status(mc, "Đang ăn..."); return; }
 
         tick++;
         detectSetback(mc);
@@ -721,9 +796,9 @@ public final class Builder {
             it.remove();
             String key = recentKey.remove(pos);
             StateDiff.Act a = StateDiff.diff(mc.world.getBlockState(pos), sw.getBlockState(pos));
-            if (a == StateDiff.Act.DONE) { settled(pos); placedPos.add(pos); continue; }
+            if (a == StateDiff.Act.DONE) { settled(pos); markPlaced(pos); continue; }
             if (a == StateDiff.Act.SKIP || a == StateDiff.Act.ADJUST || a == StateDiff.Act.WATERLOG
-                    || a == StateDiff.Act.PLACE_SLAB) { fastFails.remove(pos); placedPos.add(pos); continue; }
+                    || a == StateDiff.Act.PLACE_SLAB) { fastFails.remove(pos); markPlaced(pos); continue; }
             fastFails.merge(pos, 1, Integer::sum);
             if (a == StateDiff.Act.PLACE) rejectScore += 1.0;      // server từ chối -> tự giảm tốc độ đặt, đỡ bị giật
             banKey(pos, key);          // cách đặt này không ra đúng -> nhớ, không dùng lại cho ô này (kể cả đường chậm)
@@ -839,6 +914,7 @@ public final class Builder {
 
     /** Danh sách việc của tầng thấp nhất còn việc (null = hết việc, hoặc đang dọn giàn giáo giữa tầng). */
     private List<Cand> collect(MinecraftClient mc, WorldSchematic sw) {
+        supW = mc.world;
         if (lastCollectTick == tick && lastCollect != null) return lastCollect;   // 1 tick chỉ quét 1 lần
         List<Cand> r = collect0(mc, sw);
         lastCollect = r;
@@ -990,6 +1066,7 @@ public final class Builder {
     /** Bắt đầu tầng mới: chọn góc quét gần người chơi nhất để đường đi liền mạch. */
     private void startLayer(MinecraftClient mc, int layer, List<Cand> cands) {
         curLayer = layer;
+        layerTotal = cands.size();
         layerRound = 0;
         deferred.clear();
         int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
@@ -1007,7 +1084,24 @@ public final class Builder {
     }
 
     /** So sánh thứ tự xây: nhóm ưu tiên -> hàng (theo Z) -> theo X đảo chiều từng hàng (đường rắn). */
+    /** Block đã có chỗ tựa (ít nhất 1 mặt giáp block thật) -> đặt được ngay mà không cần kính: xây từ rìa tựa dần vào giữa. */
+    private boolean supported(Cand c) {
+        if ((c.act() != StateDiff.Act.PLACE && c.act() != StateDiff.Act.WATER) || supW == null) return true;
+        if (supTick != tick) { supMemo.clear(); supTick = tick; }
+        Boolean m = supMemo.get(c.pos());
+        if (m != null) return m;
+        boolean ok = false;
+        for (Direction d : Direction.values()) {
+            BlockState s = supW.getBlockState(c.pos().offset(d));
+            if (!s.isAir() && s.getFluidState().isEmpty()) { ok = true; break; }
+        }
+        supMemo.put(c.pos(), ok);
+        return ok;
+    }
+
     private int order(Cand a, Cand b) {
+        boolean sa = supported(a), sb = supported(b);
+        if (sa != sb) return sa ? -1 : 1;
         if (a.prio() != b.prio()) return Integer.compare(a.prio(), b.prio());
         int ra = row(a.pos()), rb = row(b.pos());
         if (ra != rb) return Integer.compare(ra, rb);
@@ -1102,7 +1196,7 @@ public final class Builder {
             else {
                 targetFails.remove(t.pos); deferred.remove(t.pos); badSpots.clear(); escapeCount = 0;
                 if (t.kind == Kind.PLACE) {
-                    placedPos.add(t.pos);
+                    markPlaced(t.pos);
                     if (t.last != null) {                 // chờ server cập nhật rồi kiểm tra lại trạng thái thật của block
                         recent.put(t.pos, tick + Math.max(3, Config.ackTicks));
                         recentKey.put(t.pos, t.last.key());

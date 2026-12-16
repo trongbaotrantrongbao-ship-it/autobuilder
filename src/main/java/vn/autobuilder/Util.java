@@ -189,11 +189,11 @@ public final class Util {
     }
 
     public static void status(MinecraftClient mc, String msg) {
-        if (Config.actionBar && mc.player != null) mc.player.sendMessage(Text.literal("[AutoBuilder] " + msg), true);
+        if (Config.actionBar && mc.player != null) mc.player.sendMessage(Text.literal("[ALICE AutoBuild Plus] " + msg), true);
     }
 
     public static void chat(MinecraftClient mc, String msg) {
-        if (Config.chatMessages && mc.player != null) mc.player.sendMessage(Text.literal("§b[AutoBuilder]§r " + msg), false);
+        if (Config.chatMessages && mc.player != null) mc.player.sendMessage(Text.literal("§5[ALICE]§r §d[AutoBuild Plus]§r " + msg), false);
     }
 
     private Util() {}

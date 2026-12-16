@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "autobuilder",
   "version": "${version}",
-  "name": "AutoBuilder",
+  "name": "ALICE AUTOBUILD PLUS",
   "description": "Tự xây công trình theo block ảo của Litematica (từ dưới lên), tự đặt giàn giáo, chỉnh repeater/comparator, đổ nước, và mua đồ thiếu qua /ah.",
   "authors": ["you"],
   "environment": "client",
