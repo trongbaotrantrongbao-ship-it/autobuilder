@@ -422,6 +422,56 @@ public final class Planner {
         return new float[]{yaw, pitch};
     }
 
+    /** Điểm tâm ngắm đang chỉ vào (đúng như vanilla): null nếu không chạm block nào trong tầm với. */
+    public static BlockHitResult crosshair(MinecraftClient mc, Vec3d eye, float yaw, float pitch) {
+        Vec3d end = eye.add(Vec3d.fromPolar(pitch, yaw).multiply(Config.reach + 0.6));
+        BlockHitResult r = mc.world.raycast(new RaycastContext(eye, end, RaycastContext.ShapeType.OUTLINE,
+                RaycastContext.FluidHandling.NONE, mc.player));
+        if (r.getType() != HitResult.Type.BLOCK || r.getPos().distanceTo(eye) > Config.reach) return null;
+        return r;
+    }
+
+    /**
+     * Đặt "đúng tâm": tâm ngắm (hướng cam) đang chỉ vào mặt nào thì bấm đúng điểm đó. Chỉ trả về kế hoạch khi mặt đó
+     * kế bên target và đặt ra ĐÚNG state (mô phỏng bằng code vanilla với đúng hướng nhìn cam). Ngược lại null.
+     */
+    public static Plan solveCrosshair(MinecraftClient mc, Vec3d eye, Vec3d feet, BlockPos target, BlockState want,
+                                      Item item, Set<String> banned, float[] cam) {
+        ClientWorld w = mc.world;
+        ClientPlayerEntity p = mc.player;
+        if (hitsPlayer(w, target, want, feet)) return null;
+        BlockHitResult ch = crosshair(mc, eye, cam[0], cam[1]);
+        if (ch == null) return null;
+        BlockPos x = ch.getBlockPos();
+        Direction face = ch.getSide();
+        if (!x.offset(face).equals(target)) return null;
+        if (unconfirmed.contains(x) || banned.contains(key(x, face))) return null;
+        BlockState xs = w.getBlockState(x);
+        if (xs.isReplaceable() || xs.getCollisionShape(w, x).isEmpty()) return null;
+
+        Block wantBlock = want.getBlock();
+        Block simBlock = item instanceof BlockItem bi ? bi.getBlock() : wantBlock;
+        WorldSchematic sws = SchematicWorldHandler.getSchematicWorld();
+        float oy = p.getYaw(), op = p.getPitch();
+        try {
+            p.setYaw(cam[0]);
+            p.setPitch(cam[1]);
+            ItemPlacementContext ctx = new ItemPlacementContext(p, Hand.MAIN_HAND, new ItemStack(item),
+                    new BlockHitResult(ch.getPos(), face, x, false));
+            if (!ctx.canPlace()) return null;
+            BlockState got = simBlock.getPlacementState(ctx);
+            if ((got == null || got.getBlock() != wantBlock) && simBlock != wantBlock) got = wantBlock.getPlacementState(ctx);
+            if (got == null || got.getBlock() != wantBlock || !got.canPlaceAt(w, target)) return null;
+            if (sws != null && scaffoldCells.contains(x) && !got.canPlaceAt(sws, target)) return null;
+            List<Property<?>> diff = StateDiff.diffProps(got, want);
+            if (!diff.isEmpty() && !StateDiff.softOnly(diff, wantBlock)) return null;
+        } finally {
+            p.setYaw(oy);
+            p.setPitch(op);
+        }
+        return new Plan(eye, x, face, ch.getPos(), cam[0], cam[1]);
+    }
+
     private static BlockHitResult ray(ClientWorld w, ClientPlayerEntity p, Vec3d eye, Vec3d pt) {
         Vec3d dir = pt.subtract(eye);
         double len = dir.length();

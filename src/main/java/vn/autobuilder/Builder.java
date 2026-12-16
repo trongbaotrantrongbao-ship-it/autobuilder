@@ -644,8 +644,9 @@ public final class Builder {
         float[] r = Planner.rot(mc.player.getEyePos(), lookPoint);
         ClientPlayerEntity p = mc.player;
         float dy = MathHelper.wrapDegrees(r[0] - p.getYaw()), dp = r[1] - p.getPitch();
-        if (Math.abs(dy) < 2f && Math.abs(dp) < 2f) return;        // đã nhìn gần đúng: giữ yên, không rung
-        float cap = Math.max(Config.aimSpeed, 30f);                  // tốc độ quét đầu theo thanh trượt
+        float tol = Config.sweepAim ? 0.4f : 2f;
+        if (Math.abs(dy) < tol && Math.abs(dp) < tol) return;       // đã nhìn gần đúng: giữ yên, không rung
+        float cap = Math.max(Config.aimSpeed, Config.sweepAim ? 70f : 30f);   // tốc độ quét đầu theo thanh trượt (lướt tâm: tối thiểu 70°/tick)
         Util.look(mc, p.getYaw() + MathHelper.clamp(dy, -cap, cap),
                 MathHelper.clamp(p.getPitch() + MathHelper.clamp(dp, -cap, cap), -90f, 90f));
     }
@@ -710,6 +711,12 @@ public final class Builder {
         Set<BlockPos> tried = new HashSet<>();
         Vec3d steer = null;
 
+        if (Config.sweepAim) {
+            int pl1 = sweepStep(mc, sw, near, eye, cam, tried, max);
+            tokens -= pl1;
+            return pl1;
+        }
+
         // A) đặt NGAY các block ra đúng state với hướng server đang thấy: không cần gói nào thêm
         boolean progress = true;
         while (progress && placed < max && System.nanoTime() - t0 < 9_000_000L) {
@@ -754,6 +761,53 @@ public final class Builder {
             lookUntil = tick + 10;
         }
         tokens -= placed;
+        return placed;
+    }
+
+    /**
+     * Đặt kiểu "lướt tâm": mỗi tick (1) nếu tâm ngắm đang chỉ đúng mặt cần bấm của 1 block cần đặt thì bấm đúng điểm tâm chỉ,
+     * (2) rồi ngay lập tức quay tâm sang block kế tiếp theo thứ tự xây (quét theo hàng), để tick sau tâm đã nằm sẵn đó.
+     * Không có đặt "lệch tâm" hay gửi gói xoay thừa: đúng thứ người chơi thật làm khi lướt chuột rất nhanh.
+     */
+    private int sweepStep(MinecraftClient mc, WorldSchematic sw, List<Cand> near, Vec3d eye, float[] cam, Set<BlockPos> tried, int max) {
+        ClientPlayerEntity p = mc.player;
+        long t0 = System.nanoTime();
+        int placed = 0;
+        BlockHitResult ch = Planner.crosshair(mc, eye, cam[0], cam[1]);
+        if (ch != null && max >= 1) {
+            BlockPos tgt = ch.getBlockPos().offset(ch.getSide());
+            for (Cand c : near) {
+                if (!c.pos().equals(tgt)) continue;
+                if (recent.containsKey(tgt)) break;
+                BlockState schem = fastItemCheck(mc, sw, c);
+                if (schem == null) break;
+                Item item = itemOf(sw, tgt, schem);
+                Planner.Plan pl = Planner.solveCrosshair(mc, eye, Util.pos(p), tgt, schem, item, fastBanned.getOrDefault(tgt, Set.of()), cam);
+                if (pl == null) { fastFails.merge(tgt, 1, Integer::sum); break; }   // tâm đúng mặt nhưng ra sai state: 2 lần thì chuyển đường chậm
+                if (!Util.selectNow(mc, item)) break;
+                Util.useBlockAs(mc, new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), cam[0], cam[1]);
+                noteFast(tgt, pl);
+                lookPoint = null;
+                tried.add(tgt);
+                placed++;
+                break;
+            }
+        }
+        // quay tâm tới block kế tiếp (kể cả khi chưa đủ token: tâm cứ lướt trước)
+        if (Config.rotateHead) {
+            Vec3d steer = null;
+            for (Cand c : near) {
+                if (System.nanoTime() - t0 > 8_000_000L) break;
+                if (tried.contains(c.pos()) || recent.containsKey(c.pos())) continue;
+                BlockState schem = fastItemCheck(mc, sw, c);
+                if (schem == null) continue;
+                Item item = itemOf(sw, c.pos(), schem);
+                Planner.Plan pl = Planner.solvePlace(mc, eye, Util.pos(p), c.pos(), schem, item, Set.of(),
+                        fastBanned.getOrDefault(c.pos(), Set.of()), null);
+                if (pl != null && !Planner.isSpoofed(pl)) { steer = pl.hit(); break; }
+            }
+            if (steer != null) { lookPoint = steer; lookUntil = tick + 10; lookStamp = -1; }
+        }
         return placed;
     }
 

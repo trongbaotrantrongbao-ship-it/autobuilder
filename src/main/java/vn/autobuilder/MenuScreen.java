@@ -158,14 +158,17 @@ public class MenuScreen extends Screen {
         if (w >= 250) toggle(c, x2, y, col, "Tự di chuyển", Config.autoMove, v -> Config.autoMove = v);
         y += 18;
         if (w < 250) { toggle(c, x, y, col, "Tự di chuyển", Config.autoMove, v -> Config.autoMove = v); y += 18; }
-        toggle(c, x, y, col, "Tự mua đồ qua /ah", Config.autoBuy, v -> Config.autoBuy = v);
-        if (w >= 250) toggle(c, x2, y, col, "Auto Eat (tự ăn)", Config.autoEat, v -> Config.autoEat = v);
-        y += 18;
-        toggle(c, x, y, col, "Bảng ALICE trên màn hình", Config.showHud, v -> Config.showHud = v);
-        if (w >= 250) toggle(c, x2, y, col, "Hiện khung phạm vi", Config.showFrame, v -> Config.showFrame = v);
-        y += 18;
-        if (w < 250) { toggle(c, x, y, col, "Auto Eat (tự ăn)", Config.autoEat, v -> Config.autoEat = v); y += 18; }
-        if (w < 250) { toggle(c, x, y, col, "Hiện khung phạm vi", Config.showFrame, v -> Config.showFrame = v); y += 18; }
+        String[] names = {"Tự mua đồ qua /ah", "Auto Eat (tự ăn)", "Bảng ALICE trên màn hình", "Lướt tâm đặt nhanh", "Hiện khung phạm vi"};
+        boolean[] vals = {Config.autoBuy, Config.autoEat, Config.showHud, Config.sweepAim, Config.showFrame};
+        java.util.function.Consumer<Boolean>[] sets = new java.util.function.Consumer[]{
+                (java.util.function.Consumer<Boolean>) v -> Config.autoBuy = v, (java.util.function.Consumer<Boolean>) v -> Config.autoEat = v,
+                (java.util.function.Consumer<Boolean>) v -> Config.showHud = v, (java.util.function.Consumer<Boolean>) v -> Config.sweepAim = v,
+                (java.util.function.Consumer<Boolean>) v -> Config.showFrame = v};
+        for (int k = 0; k < names.length; k++) {
+            boolean right = w >= 250 && (k % 2 == 1);
+            toggle(c, right ? x2 : x, y, col, names[k], vals[k], sets[k]::accept);
+            if (!(w >= 250) || right || k == names.length - 1) y += 18;
+        }
         y += 6;
 
         if (b.hasLayer()) { line(c, x, y, "Đang xây tầng Y=" + b.layerY() + "  (còn " + b.layerLeft() + " block trong tầng)", GREEN); y += 12; }
