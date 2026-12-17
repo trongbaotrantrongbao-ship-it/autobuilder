@@ -69,6 +69,32 @@ public final class Planner {
         return best;
     }
 
+    /** Các toạ độ chân "chìa mép" quanh ô đứng: chỉ hướng nào bên cạnh trống sàn (không có đất ở cùng mức). */
+    private static List<Vec3d> edgeFeet(Nav nav, BlockPos pos) {
+        List<Vec3d> out = null;
+        if (!nav.solidFloor(pos.down())) return List.of();
+        for (Direction d : Direction.Type.HORIZONTAL) {
+            BlockPos nb = pos.offset(d);
+            if (!nav.passable(nb) || !nav.passable(nb.up())) continue;
+            if (nav.solidFloor(nb.down())) continue;
+            if (out == null) out = new ArrayList<>(4);
+            out.add(new Vec3d(pos.getX() + 0.5 + d.getOffsetX() * OVERHANG, pos.getY(), pos.getZ() + 0.5 + d.getOffsetZ() * OVERHANG));
+        }
+        return out == null ? List.of() : out;
+    }
+
+    // ---- sàn đường thẳng (Builder cập nhật): đứng ở ô thứ 5 tính từ mép trái/phải (hoặc giữa nếu hẹp hơn 9)
+    public static boolean roadActive;
+    public static boolean roadAlongX;
+    public static int[] roadLats = new int[0];
+
+    static double roadPenalty(BlockPos p) {
+        if (!roadActive || roadLats.length == 0) return 0;
+        int lat = roadAlongX ? p.getZ() : p.getX(), best = 99;
+        for (int l : roadLats) best = Math.min(best, Math.abs(lat - l));
+        return best * 0.6;
+    }
+
     public interface Solver { Plan solve(Vec3d eye, Vec3d feet); }
 
     private static final double[] G = {0.2, 0.5, 0.8};
@@ -173,6 +199,12 @@ public final class Planner {
         }
 
         Nav nav = new Nav(mc, sw);
+        if (cur == null) {                      // ô cần đặt nằm cạnh mép chỗ đang đứng: chìa mép ngồi đặt luôn, khỏi đi tìm chỗ khác
+            for (Vec3d ft : edgeFeet(nav, p.getBlockPos())) {
+                Plan q = s.solve(ft.add(0, SNEAK_EYE, 0), ft);
+                if (q != null) return new Found(q, List.of(), 0, ft);
+            }
+        }
         long deadline = System.nanoTime() + 90_000_000L;      // tối đa ~25ms mỗi lần tìm chỗ đứng: không bao giờ làm đứng hình game
         // pha 1: quanh người chơi; pha 2 (khi mục tiêu ở xa): tìm đường đi bộ tới tận chỗ có block cần đặt
         int[][] phases = {{8, 1500, 400}, {40, 6000, 500}};
@@ -190,14 +222,22 @@ public final class Planner {
                 if (eye.distanceTo(focus) > Config.reach + 1.2) continue;
                 if (++checked > ph[2]) break;
                 Plan pl = s.solve(eye, feetAt(n.pos));
+                Vec3d stand = null;
+                double extra = roadPenalty(n.pos);
+                if (pl == null && n.cost <= 10) {                 // không đặt được từ giữa ô: thử chìa mép ngồi (bắc cầu)
+                    for (Vec3d ft : edgeFeet(nav, n.pos)) {
+                        Plan q = s.solve(ft.add(0, SNEAK_EYE, 0), ft);
+                        if (q != null) { pl = q; stand = ft; extra += 0.5; break; }
+                    }
+                }
                 if (pl == null) continue;
-                double sc = n.cost * 0.7 + (pick ? ap.penalty(eye, focus) * APPROACH_W : 0) + (outsideWork(n.pos) ? 6.0 : 0) + centerDist(n.pos) * 0.35 - (n.pos.getY() > p.getBlockPos().getY() ? 0.5 : 0) - reachableCount(eye) * 0.4;
+                double sc = extra + n.cost * 0.7 + (pick ? ap.penalty(eye, focus) * APPROACH_W : 0) + (outsideWork(n.pos) ? 6.0 : 0) + centerDist(n.pos) * 0.35 - (n.pos.getY() > p.getBlockPos().getY() ? 0.5 : 0) - reachableCount(eye) * 0.4;
                 if (!pick) {      // chọn trong vài chỗ đứng khả thi đầu tiên, ưu tiên chỗ nằm TRONG vùng xây (đi vào giữa, không đứng rìa)
-                    if (sc < insideScore) { insideScore = sc; inside = new Found(pl, n.path(), n.cost); }
+                    if (sc < insideScore) { insideScore = sc; inside = new Found(pl, n.path(), n.cost, stand); }
                     if (++feasible >= 60) break;
                     continue;
                 }
-                if (sc < bestScore) { bestScore = sc; best = new Found(pl, n.path(), n.cost); }
+                if (sc < bestScore) { bestScore = sc; best = new Found(pl, n.path(), n.cost, stand); }
                 if (++feasible >= 80) break;
             }
             if (!pick && inside != null) return inside;

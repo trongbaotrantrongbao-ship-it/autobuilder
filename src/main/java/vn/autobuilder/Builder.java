@@ -56,7 +56,7 @@ public final class Builder {
         final Set<String> banned = new HashSet<>();
         int fails, replans, planWait, waitUntil;
         boolean climbed;
-        int standTicks;
+        int standTicks, advances;
         Nav.Node hub;
         int deadline;
         int aimSettle;
@@ -206,6 +206,7 @@ public final class Builder {
             int height = b[4] - b[1] + 1, rel = curLayer - b[1];
             h.region = finished ? "Hoàn thiện" : rel == 0 ? "Nền móng" : rel >= height - Math.max(1, height / 6) ? "Mái" : "Thân (" + (rel + 1) + "/" + height + ")";
         } else h.region = finished ? "Hoàn thiện" : "-";
+        if (road && !finished) h.region = "Đường " + roadW + "x" + roadL + " · đứng ô " + (roadW <= 9 ? (roadW + 1) / 2 : 5);
         int dt = tick - lastHudTick;
         if (dt >= 20) { bps = (placeCount - lastHudCount) * 20.0 / dt; lastHudCount = placeCount; lastHudTick = tick; }
         h.bps = bps;
@@ -967,7 +968,8 @@ public final class Builder {
             if (ht != null) return ht;
         }
         Cand best = null;
-        for (Cand c : cands) if (best == null || order(c, best) < 0) best = c;
+        nearPos = mc.player.getPos();
+        for (Cand c : cands) if (best == null || (road ? order(c, best) : orderNear(c, best)) < 0) best = c;
         return makeTask(mc, sw, best);
     }
 
@@ -1005,7 +1007,7 @@ public final class Builder {
                 m.set(ex + dx, ey + dy, ez + dz);
                 if (map.containsKey(m.asLong()) && Vec3d.ofCenter(m).squaredDistanceTo(eye) <= R2) cnt++;
             }
-            if (cnt > 0) scored.add(new Object[]{n, cnt, Math.min(cnt, 30) - n.cost * 0.15});
+            if (cnt > 0) scored.add(new Object[]{n, cnt, Math.min(cnt, 30) - n.cost * 0.15 - Planner.roadPenalty(n.pos)});
         }
         if (scored.isEmpty()) return null;
         scored.sort((a, b) -> Double.compare((double) b[2], (double) a[2]));
@@ -1203,6 +1205,45 @@ public final class Builder {
         Planner.workBox = new int[]{minX, maxX, minZ, maxZ};
         sweepZFlip = Math.abs(pp.z - maxZ) < Math.abs(pp.z - minZ);
         sweepXFlip = Math.abs(pp.x - maxX) < Math.abs(pp.x - minX);
+
+        // nhận diện SÀN ĐƯỜNG THẲNG: tầng là dải hẹp (<= 11) và dài (>= 2 lần bề rộng), kín phần lớn
+        int cellsN = 0;
+        for (BlockPos p : targets) if (p.getY() == layer) cellsN++;
+        int dxn = maxX - minX + 1, dzn = maxZ - minZ + 1, wd = Math.min(dxn, dzn), ln = Math.max(dxn, dzn);
+        road = cellsN > 0 && wd <= 11 && ln >= Math.max(3, 2 * wd) && cellsN >= wd * ln * 0.5;
+        if (road) {
+            roadX = dxn > dzn;
+            roadW = wd; roadL = ln;
+            int latMin = roadX ? minZ : minX, latMax = roadX ? maxZ : maxX;
+            roadMin = roadX ? minX : minZ; roadMax = roadX ? maxX : maxZ;
+            roadLats = wd <= 9 ? new int[]{latMin + (wd - 1) / 2} : new int[]{latMin + 4, latMax - 4};
+            double pa = roadX ? pp.x : pp.z;
+            roadFlip = Math.abs(pa - roadMax) < Math.abs(pa - roadMin);
+        }
+        Planner.roadActive = road;
+        Planner.roadAlongX = roadX;
+        Planner.roadLats = road ? roadLats : new int[0];
+    }
+
+    private boolean road, roadX, roadFlip;
+    private int roadW, roadL, roadMin, roadMax;
+    private int[] roadLats = new int[0];
+    private Vec3d nearPos = Vec3d.ZERO;
+
+    private int roadRow(BlockPos p) { int a = roadX ? p.getX() : p.getZ(); return roadFlip ? roadMax - a : a - roadMin; }
+
+    private int roadLat(BlockPos p) {
+        int lat = roadX ? p.getZ() : p.getX(), best = 99;
+        for (int l : roadLats) best = Math.min(best, Math.abs(lat - l));
+        return best;
+    }
+
+    /** Thứ tự dự phòng khi không có chỗ đứng tối ưu: ô đã có điểm tựa, gần người chơi nhất (không chạy tới ô trơ trọi ở xa). */
+    private int orderNear(Cand a, Cand b) {
+        boolean sa = supported(a), sb = supported(b);
+        if (sa != sb) return sa ? -1 : 1;
+        if (a.prio() != b.prio()) return Integer.compare(a.prio(), b.prio());
+        return Double.compare(Vec3d.ofCenter(a.pos()).squaredDistanceTo(nearPos), Vec3d.ofCenter(b.pos()).squaredDistanceTo(nearPos));
     }
 
     /** So sánh thứ tự xây: nhóm ưu tiên -> hàng (theo Z) -> theo X đảo chiều từng hàng (đường rắn). */
@@ -1225,6 +1266,13 @@ public final class Builder {
         boolean sa = supported(a), sb = supported(b);
         if (sa != sb) return sa ? -1 : 1;
         if (a.prio() != b.prio()) return Integer.compare(a.prio(), b.prio());
+        if (road) {                                   // sàn đường thẳng: từng hàng ngang đường, từ giữa ra hai bên
+            int qa = roadRow(a.pos()), qb = roadRow(b.pos());
+            if (qa != qb) return Integer.compare(qa, qb);
+            int la = roadLat(a.pos()), lb = roadLat(b.pos());
+            if (la != lb) return Integer.compare(la, lb);
+            return Long.compare(a.pos().asLong(), b.pos().asLong());
+        }
         int ra = row(a.pos()), rb = row(b.pos());
         if (ra != rb) return Integer.compare(ra, rb);
         int ca = col(a.pos(), ra), cb = col(b.pos(), rb);
@@ -1409,6 +1457,8 @@ public final class Builder {
             else { mover.follow(f.path()); t.phase = Phase.MOVE; }
             return;
         }
+        // ô cần đặt ở xa chỗ đi tới được: đi sát lại gần nhất có thể rồi lập kế hoạch lại (không đứng yên)
+        if (advanceToward(mc, sw, t)) return;
         // không có cách trực tiếp -> thử giàn giáo làm điểm tựa, rồi dựng cột để leo
         if (t.kind == Kind.PLACE && !t.scaffold && waitForSupport(t)) return;
         if (t.kind == Kind.PLACE && !t.scaffold && tryClimb(mc, sw, t)) return;
@@ -1427,6 +1477,24 @@ public final class Builder {
             }
         }
         fail(mc, t, "không tìm được cách đặt hợp lệ (không xuyên tường, trong 4 block)");
+    }
+
+    private boolean advanceToward(MinecraftClient mc, WorldSchematic sw, Task t) {
+        if (t.advances >= 5) return false;
+        Vec3d tc = Vec3d.ofCenter(t.pos);
+        double bd = mc.player.getEyePos().distanceTo(tc) - 1.5;
+        Nav.Node best = null;
+        for (Nav.Node n : new Nav(mc, sw).reachable(mc.player.getBlockPos(), 40, 6000, System.nanoTime() + 60_000_000L)) {
+            if (n.cost == 0) continue;
+            double d = Planner.eyeAt(n.pos).distanceTo(tc);
+            if (d < bd) { bd = d; best = n; }
+        }
+        if (best == null || best.path().isEmpty()) return false;
+        t.advances++;
+        mover.follow(best.path());
+        t.phase = Phase.MOVE;
+        diag = "đi sát lại gần ô cần đặt";
+        return true;
     }
 
     private final Set<BlockPos> explained = new HashSet<>();
@@ -1601,6 +1669,7 @@ public final class Builder {
         if (t.found != null && t.found.stand() != null && t.standTicks >= 0) {
             Vec3d st = t.found.stand();
             double dx = st.x - p.getX(), dz = st.z - p.getZ();
+            if (p.getY() < st.y - 0.6) t.standTicks = 100;        // tuột khỏi mép: bỏ kiểu chìa mép, lập kế hoạch lại
             if (Math.hypot(dx, dz) > 0.07 && ++t.standTicks < 80) { creepTo(mc, dx, dz); return; }
             creepStop(mc);
             t.standTicks = -1;
