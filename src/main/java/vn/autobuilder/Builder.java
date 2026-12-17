@@ -643,6 +643,7 @@ public final class Builder {
 
     /** Mỗi tick: xoay camera về block vừa đặt; trong lúc đó Mover đi bằng phím ngang/lùi, không giật đầu. */
     private void headStep(MinecraftClient mc) {
+        if (mover.gapSegment()) { lookPoint = null; mover.lockYaw = false; return; }
         if (lookPoint != null && (tick > lookUntil || !Config.rotateHead || !Config.headFollow)) lookPoint = null;
         mover.lockYaw = lookPoint != null;
         if (lookPoint == null) return;
@@ -665,6 +666,7 @@ public final class Builder {
      */
     private int fastBurst(MinecraftClient mc, WorldSchematic sw) {
         ClientPlayerEntity p = mc.player;
+        if (mover.gapSegment()) { lookPoint = null; return 0; }          // đang nhảy qua chỗ trống: không đặt block, không xoay đầu (tránh chậm / rơi)
         List<Cand> cands = collect(mc, sw);
         if (cands == null || cleaningUp) return 0;
 
@@ -716,6 +718,7 @@ public final class Builder {
         Set<BlockPos> tried = new HashSet<>();
         Vec3d steer = null;
 
+        sweepSteer = null;
         if (Config.sweepAim) {                         // đặt đúng tâm trước, rồi đặt tiếp mọi ô khác đang nằm trong hướng nhìn (nhiều block mỗi tick)
             placed += sweepStep(mc, sw, near, eye, cam, tried, max);
         }
@@ -763,6 +766,11 @@ public final class Builder {
             lookPoint = steer;
             lookUntil = tick + 10;
         }
+        if (Config.sweepAim && Config.rotateHead && sweepSteer != null && !recent.containsKey(sweepSteerPos)) {   // đặt thêm bằng hướng nhìn xong: tâm vẫn phải đi tới ô KẾ TIẾP, không quay lại nhìn ô vừa đặt
+            lookPoint = sweepSteer;
+            lookUntil = tick + 10;
+            lookStamp = -1;
+        }
         tokens -= placed;
         return placed;
     }
@@ -799,6 +807,7 @@ public final class Builder {
         // quay tâm tới block kế tiếp (kể cả khi chưa đủ token: tâm cứ lướt trước)
         if (Config.rotateHead) {
             Vec3d steer = null;
+            sweepSteerPos = null;
             for (Cand c : near) {
                 if (System.nanoTime() - t0 > 8_000_000L) break;
                 if (tried.contains(c.pos()) || recent.containsKey(c.pos())) continue;
@@ -807,8 +816,9 @@ public final class Builder {
                 Item item = itemOf(sw, c.pos(), schem);
                 Planner.Plan pl = Planner.solvePlace(mc, eye, Util.pos(p), c.pos(), schem, item, Set.of(),
                         fastBanned.getOrDefault(c.pos(), Set.of()), null);
-                if (pl != null && !Planner.isSpoofed(pl)) { steer = pl.hit(); break; }
+                if (pl != null && !Planner.isSpoofed(pl)) { steer = pl.hit(); sweepSteerPos = c.pos(); break; }
             }
+            sweepSteer = steer;
             if (steer != null) { lookPoint = steer; lookUntil = tick + 10; lookStamp = -1; }
         }
         return placed;
@@ -1673,6 +1683,8 @@ public final class Builder {
 
     // ------------------------------------------------------------------ AIM + bấm
 
+    private Vec3d sweepSteer;
+    private BlockPos sweepSteerPos;
     private int creepUntil;
 
     /** Bò chậm (ngồi) về phía (dx, dz) bằng phím tiến/lùi/trái/phải theo hướng đầu hiện tại. */
