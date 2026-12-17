@@ -77,7 +77,7 @@ public final class Planner {
             BlockPos nb = pos.offset(d);
             if (!nav.passable(nb) || !nav.passable(nb.up())) continue;
             if (nav.solidFloor(nb.down())) continue;
-            if (out == null) out = new ArrayList<>(4);
+            if (out == null) out = new java.util.ArrayList<>(4);
             out.add(new Vec3d(pos.getX() + 0.5 + d.getOffsetX() * OVERHANG, pos.getY(), pos.getZ() + 0.5 + d.getOffsetZ() * OVERHANG));
         }
         return out == null ? List.of() : out;

@@ -968,7 +968,7 @@ public final class Builder {
             if (ht != null) return ht;
         }
         Cand best = null;
-        nearPos = mc.player.getPos();
+        nearPos = Util.pos(mc.player);
         for (Cand c : cands) if (best == null || (road ? order(c, best) : orderNear(c, best)) < 0) best = c;
         return makeTask(mc, sw, best);
     }
