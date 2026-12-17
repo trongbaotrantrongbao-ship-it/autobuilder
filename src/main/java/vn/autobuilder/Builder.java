@@ -206,6 +206,11 @@ public final class Builder {
             int height = b[4] - b[1] + 1, rel = curLayer - b[1];
             h.region = finished ? "Hoàn thiện" : rel == 0 ? "Nền móng" : rel >= height - Math.max(1, height / 6) ? "Mái" : "Thân (" + (rel + 1) + "/" + height + ")";
         } else h.region = finished ? "Hoàn thiện" : "-";
+        if (zones && !finished && lastCollect != null) {
+            int mz = Integer.MAX_VALUE;
+            for (Cand c : lastCollect) mz = Math.min(mz, zoneRank(c.pos()));
+            if (mz != Integer.MAX_VALUE) { zoneNow = mz; h.region = "Khu " + (mz + 1) + "/" + (zNx * zNz) + " (9x9)"; }
+        }
         if (road && !finished) h.region = "Đường " + roadW + "x" + roadL + " · đứng ô " + (roadW <= 9 ? (roadW + 1) / 2 : 5);
         int dt = tick - lastHudTick;
         if (dt >= 20) { bps = (placeCount - lastHudCount) * 20.0 / dt; lastHudCount = placeCount; lastHudTick = tick; }
@@ -363,7 +368,7 @@ public final class Builder {
         ClientPlayerEntity p = mc.player;
         Task top = stack.peek();
         if (Config.sneakEdge && enabled && !escaping && !cleaningUp && p.isOnGround() && !p.isTouchingWater()
-                && (top == null || top.phase != Phase.PILLAR) && !mover.descending(p)) {
+                && (top == null || top.phase != Phase.PILLAR) && !mover.descending(p) && !mover.gapSegment()) {
             ClientWorld w = mc.world;
             outer:
             for (double dx = -0.65; dx <= 0.65; dx += 0.65) for (double dz = -0.65; dz <= 0.65; dz += 0.65) {
@@ -711,10 +716,8 @@ public final class Builder {
         Set<BlockPos> tried = new HashSet<>();
         Vec3d steer = null;
 
-        if (Config.sweepAim) {
-            int pl1 = sweepStep(mc, sw, near, eye, cam, tried, max);
-            tokens -= pl1;
-            return pl1;
+        if (Config.sweepAim) {                         // đặt đúng tâm trước, rồi đặt tiếp mọi ô khác đang nằm trong hướng nhìn (nhiều block mỗi tick)
+            placed += sweepStep(mc, sw, near, eye, cam, tried, max);
         }
 
         // A) đặt NGAY các block ra đúng state với hướng server đang thấy: không cần gói nào thêm
@@ -745,7 +748,7 @@ public final class Builder {
         }
 
         // chưa có block nào nằm trong hướng nhìn: xoay đầu mượt về điểm tựa của block kế tiếp (như người chơi ngắm rồi đặt)
-        if (placed == 0 && steer == null) {
+        if (placed == 0 && steer == null && !Config.sweepAim) {
             for (Cand c : near) {
                 if (tried.contains(c.pos()) || recent.containsKey(c.pos())) continue;
                 BlockState schem = fastItemCheck(mc, sw, c);
@@ -756,7 +759,7 @@ public final class Builder {
                 if (pl != null && !Planner.isSpoofed(pl)) { steer = pl.hit(); break; }
             }
         }
-        if (placed == 0 && steer != null && Config.rotateHead) {
+        if (placed == 0 && steer != null && Config.rotateHead && !Config.sweepAim) {
             lookPoint = steer;
             lookUntil = tick + 10;
         }
@@ -985,8 +988,11 @@ public final class Builder {
         if (tick < hubNext) return null;
         hubNext = tick + 1;
         Map<Long, Cand> map = new HashMap<>();
+        int minZone = Integer.MAX_VALUE;
+        if (zones) for (Cand c : cands) minZone = Math.min(minZone, zoneRank(c.pos()));
         for (Cand c : cands) {
             if (c.act() != StateDiff.Act.PLACE || c.prio() != 0 || !supported(c)) continue;
+            if (zones && zoneRank(c.pos()) != minZone) continue;
             map.put(c.pos().asLong(), c);
         }
         if (map.isEmpty()) return null;
@@ -1220,9 +1226,31 @@ public final class Builder {
             double pa = roadX ? pp.x : pp.z;
             roadFlip = Math.abs(pa - roadMax) < Math.abs(pa - roadMin);
         }
+        zones = !road && cellsN >= 40 && (dxn > ZONE || dzn > ZONE);
+        if (zones) {
+            zMinX = minX; zMinZ = minZ;
+            zNx = (dxn + ZONE - 1) / ZONE; zNz = (dzn + ZONE - 1) / ZONE;
+            zFlipX = Math.abs(pp.x - maxX) < Math.abs(pp.x - minX);
+            zFlipZ = Math.abs(pp.z - maxZ) < Math.abs(pp.z - minZ);
+        }
+        zoneNow = -1;
         Planner.roadActive = road;
         Planner.roadAlongX = roadX;
         Planner.roadLats = road ? roadLats : new int[0];
+    }
+
+    // ---- chia KHU VỰC: tầng phẳng rộng chia ô 9x9, xây xong khu này mới sang khu kế (đi rắn theo khu)
+    private static final int ZONE = 9;
+    private boolean zones, zFlipX, zFlipZ;
+    private int zMinX, zMinZ, zNx, zNz;
+    private int zoneNow = -1;
+
+    private int zoneRank(BlockPos p) {
+        if (!zones) return 0;
+        int zx = Math.min(zNx - 1, Math.max(0, (p.getX() - zMinX) / ZONE)), zz = Math.min(zNz - 1, Math.max(0, (p.getZ() - zMinZ) / ZONE));
+        if (zFlipX) zx = zNx - 1 - zx;
+        if (zFlipZ) zz = zNz - 1 - zz;
+        return zz * zNx + ((zz & 1) == 0 ? zx : zNx - 1 - zx);
     }
 
     private boolean road, roadX, roadFlip;
@@ -1240,6 +1268,10 @@ public final class Builder {
 
     /** Thứ tự dự phòng khi không có chỗ đứng tối ưu: ô đã có điểm tựa, gần người chơi nhất (không chạy tới ô trơ trọi ở xa). */
     private int orderNear(Cand a, Cand b) {
+        if (zones) {
+            int za = zoneRank(a.pos()), zb = zoneRank(b.pos());
+            if (za != zb) return Integer.compare(za, zb);
+        }
         boolean sa = supported(a), sb = supported(b);
         if (sa != sb) return sa ? -1 : 1;
         if (a.prio() != b.prio()) return Integer.compare(a.prio(), b.prio());
@@ -1263,6 +1295,10 @@ public final class Builder {
     }
 
     private int order(Cand a, Cand b) {
+        if (zones) {
+            int za = zoneRank(a.pos()), zb = zoneRank(b.pos());
+            if (za != zb) return Integer.compare(za, zb);
+        }
         boolean sa = supported(a), sb = supported(b);
         if (sa != sb) return sa ? -1 : 1;
         if (a.prio() != b.prio()) return Integer.compare(a.prio(), b.prio());

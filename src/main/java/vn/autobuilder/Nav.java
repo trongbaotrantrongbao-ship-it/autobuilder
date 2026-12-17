@@ -100,9 +100,20 @@ public final class Nav {
                         if (standable(m)) { target = m; break; }
                     }
                 }
+                int stepCost = 1;
+                if (target == null && passable(n) && passable(n.up()) && passable(cur.pos.up(2))) {
+                    // chỗ trống 1–2 ô: chạy nước rút + nhảy qua (cùng độ cao)
+                    for (int g = 1; g <= 2; g++) {
+                        BlockPos far = cur.pos.offset(d, g + 1);
+                        if (Math.abs(far.getX() - start.getX()) > radius || Math.abs(far.getZ() - start.getZ()) > radius) break;
+                        BlockPos mid = cur.pos.offset(d, g);
+                        if (!passable(mid) || !passable(mid.up())) break;
+                        if (standable(far)) { target = far; stepCost = 2 + g; break; }
+                    }
+                }
                 if (target == null || Math.abs(target.getY() - start.getY()) > 8) continue;
                 if (seen.containsKey(target)) continue;
-                Node nn = new Node(target, cur, cur.cost + 1);
+                Node nn = new Node(target, cur, cur.cost + stepCost);
                 seen.put(target, nn);
                 q.add(nn);
                 out.add(nn);

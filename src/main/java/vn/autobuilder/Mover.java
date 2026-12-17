@@ -12,12 +12,21 @@ public final class Mover {
     private List<BlockPos> path;
     private int idx;
     private boolean arrived, failed;
-    private boolean pressedFwd, pressedBack, pressedLeft, pressedRight, pressedJump;
+    private boolean pressedFwd, pressedBack, pressedLeft, pressedRight, pressedJump, pressedSprint;
+    private BlockPos startPos;
 
     /** true = KHÔNG tự xoay đầu: đi tới điểm bằng phím tiến/lùi/trái/phải theo hướng đầu hiện tại (đầu đang nhìn block vừa đặt). */
     public boolean lockYaw;
     private int stuckTicks;
     private double lastX, lastZ;
+
+    /** Đoạn đường hiện tại là nhảy qua chỗ trống (>= 2 ô, cùng độ cao). */
+    public boolean gapSegment() {
+        if (!busy()) return false;
+        BlockPos wp = path.get(Math.min(idx, path.size() - 1));
+        BlockPos prev = idx > 0 ? path.get(idx - 1) : startPos;
+        return prev != null && wp.getY() == prev.getY() && Math.max(Math.abs(wp.getX() - prev.getX()), Math.abs(wp.getZ() - prev.getZ())) >= 2;
+    }
 
     public boolean busy() { return path != null && !arrived && !failed; }
     public boolean arrived() { return arrived; }
@@ -25,6 +34,7 @@ public final class Mover {
 
     public void follow(List<BlockPos> p) {
         path = p;
+        startPos = MinecraftClient.getInstance().player != null ? MinecraftClient.getInstance().player.getBlockPos() : null;
         idx = 0;
         arrived = p == null || p.isEmpty();
         failed = false;
@@ -62,6 +72,7 @@ public final class Mover {
         if (pressedLeft) { mc.options.leftKey.setPressed(false); pressedLeft = false; }
         if (pressedRight) { mc.options.rightKey.setPressed(false); pressedRight = false; }
         if (pressedJump) { mc.options.jumpKey.setPressed(false); pressedJump = false; }
+        if (pressedSprint) { mc.options.sprintKey.setPressed(false); pressedSprint = false; }
     }
 
     public void tick(MinecraftClient mc) {
@@ -91,7 +102,7 @@ public final class Mover {
         float want = (float) (MathHelper.atan2(dz, dx) * 57.2957795 - 90.0);
         float diff = MathHelper.wrapDegrees(want - p.getYaw());
         boolean fwd, back = false, left = false, right = false;
-        if (lockYaw) {
+        if (lockYaw && !gapSegment()) {
             // đầu đang bận nhìn block vừa đặt -> đi ngang/lùi theo hướng đầu, không giật đầu về phía đường đi
             double rad = Math.toRadians(diff);
             double f = Math.cos(rad), sd = Math.sin(rad);
@@ -102,6 +113,14 @@ public final class Mover {
             fwd = Math.abs(diff) < 60 && !(last && hd < 0.45);
         }
         boolean jump = p.isOnGround() && (wp.getY() > p.getBlockPos().getY() || p.horizontalCollision);
+        boolean gap = gapSegment();
+        if (gap) {                                   // nhảy qua chỗ trống: chạy nước rút, bật nhảy sát mép ô đang đứng
+            BlockPos prev = idx > 0 ? path.get(idx - 1) : startPos;
+            int span = Math.max(Math.abs(wp.getX() - prev.getX()), Math.abs(wp.getZ() - prev.getZ()));
+            fwd = true;
+            if (p.isOnGround() && hd <= span - 0.35 && hd > 0.9) jump = true;
+            mc.options.sprintKey.setPressed(true); pressedSprint = true;
+        } else if (pressedSprint) { mc.options.sprintKey.setPressed(false); pressedSprint = false; }
         mc.options.forwardKey.setPressed(fwd); pressedFwd = fwd;
         mc.options.backKey.setPressed(back);   pressedBack = back;
         mc.options.leftKey.setPressed(left);   pressedLeft = left;
