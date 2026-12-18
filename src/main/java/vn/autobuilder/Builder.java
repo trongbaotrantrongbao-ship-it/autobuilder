@@ -56,7 +56,7 @@ public final class Builder {
         final Set<String> banned = new HashSet<>();
         int fails, replans, planWait, waitUntil;
         boolean climbed;
-        int standTicks, advances;
+        int standTicks, advances, chain;
         Nav.Node hub;
         int deadline;
         int aimSettle;
@@ -1525,6 +1525,8 @@ public final class Builder {
         if (advanceToward(mc, sw, t)) return;
         // không có cách trực tiếp -> thử giàn giáo làm điểm tựa, rồi dựng cột để leo
         if (t.kind == Kind.PLACE && !t.scaffold && waitForSupport(t)) return;
+        // block lơ lửng (không có điểm tựa thật): bắc cầu kính từ chỗ có block thật tới sát nó rồi đặt
+        if (t.kind == Kind.PLACE && !t.scaffold && trySupportChain(mc, sw, t)) return;
         if (t.kind == Kind.PLACE && !t.scaffold && tryClimb(mc, sw, t)) return;
         if (t.kind == Kind.PLACE && trySupportScaffold(mc, sw, t)) return;
         if (tryPillar(mc, sw, t)) return;
@@ -1602,6 +1604,72 @@ public final class Builder {
         t.phase = Phase.PILLAR;
         mover.follow(bestG.path());
         Util.chat(mc, "Trèo lên công trình: dựng cột " + bestH + " block cạnh mép để bước lên phần đã xây, rồi đi vào giữa.");
+        return true;
+    }
+
+    /**
+     * Block lơ lửng giữa không trung: tìm chuỗi ô trống ngắn nhất nối từ block thật tới sát ô cần đặt (ưu tiên đi ngang),
+     * rồi đặt kính vào ô nằm sát block thật. Đặt xong gọi lại -> chuỗi ngắn đi 1 ô, cứ thế tới khi ô cần đặt có điểm tựa.
+     * Kính là giàn giáo nên sau đó được dọn lại như bình thường.
+     */
+    private boolean trySupportChain(MinecraftClient mc, WorldSchematic sw, Task t) {
+        if (t.chain >= 14) return false;
+        ClientWorld w = mc.world;
+        for (Direction d : Direction.values()) {            // đã có điểm tựa thật rồi -> không cần cầu
+            BlockState ns = w.getBlockState(t.pos.offset(d));
+            if (!ns.isAir() && ns.getFluidState().isEmpty()) return false;
+        }
+        Item si = pickScaffoldItem(mc);
+        if (si == null) return false;
+
+        // Dijkstra ngược từ ô cần đặt: đi ngang tốn 1, đi dọc tốn 3 (cầu ngang thì bước lên đi tiếp được)
+        java.util.PriorityQueue<Object[]> pq = new java.util.PriorityQueue<>((a, b) -> Integer.compare((int) a[1], (int) b[1]));
+        Map<BlockPos, BlockPos> from = new HashMap<>();
+        Map<BlockPos, Integer> dist = new HashMap<>();
+        pq.add(new Object[]{t.pos, 0});
+        dist.put(t.pos, 0);
+        BlockPos found = null;
+        int guard = 0;
+        while (!pq.isEmpty() && guard++ < 6000) {
+            Object[] cur = pq.poll();
+            BlockPos cp = (BlockPos) cur[0];
+            int cd = (int) cur[1];
+            if (cd > dist.getOrDefault(cp, Integer.MAX_VALUE)) continue;
+            if (!cp.equals(t.pos)) {
+                for (Direction d : Direction.values()) {
+                    BlockPos q = cp.offset(d);
+                    if (q.equals(t.pos)) continue;
+                    BlockState qs = w.getBlockState(q);
+                    if (!qs.isAir() && qs.getFluidState().isEmpty() && !from.containsKey(q)) { found = cp; break; }
+                }
+                if (found != null) break;
+            }
+            if (cd >= 40) continue;
+            for (Direction d : Direction.values()) {
+                BlockPos q = cp.offset(d);
+                if (Math.abs(q.getX() - t.pos.getX()) > 14 || Math.abs(q.getZ() - t.pos.getZ()) > 14 || Math.abs(q.getY() - t.pos.getY()) > 10) continue;
+                if (!w.getBlockState(q).isReplaceable() || !w.getBlockState(q).getFluidState().isEmpty()) continue;
+                if (!sw.getBlockState(q).isAir() || blacklist.contains(q) || badSpots.contains(q)) continue;
+                int nd = cd + (d.getAxis() == Direction.Axis.Y ? 3 : 1);
+                if (nd < dist.getOrDefault(q, Integer.MAX_VALUE)) {
+                    dist.put(q, nd);
+                    from.put(q, cp);
+                    pq.add(new Object[]{q, nd});
+                }
+            }
+        }
+        if (found == null || scaffoldOnStack(found)) return false;
+
+        t.chain++;
+        Task st = new Task();
+        st.kind = Kind.PLACE;
+        st.pos = found;
+        st.want = ((BlockItem) si).getBlock().getDefaultState();
+        st.item = si;
+        st.scaffold = true;
+        st.depth = 3;
+        stack.push(st);
+        diag = "bắc cầu kính tới block lơ lửng";
         return true;
     }
 
