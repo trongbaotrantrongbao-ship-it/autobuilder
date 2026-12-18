@@ -1046,7 +1046,8 @@ public final class Builder {
         if (cands == null) return null;
         if (strips) {
             int mi = Integer.MAX_VALUE;
-            for (Cand c : cands) mi = Math.min(mi, stripRank(c.pos()));
+            for (Cand c : cands) if (supported(c)) mi = Math.min(mi, stripRank(c.pos()));
+            if (mi == Integer.MAX_VALUE) for (Cand c : cands) mi = Math.min(mi, stripRank(c.pos()));
             if (mi != Integer.MAX_VALUE && mi != stripCur) { setStrip(mi); hubNext = 0; }
         }
         if (Config.autoMove) {
@@ -1072,7 +1073,7 @@ public final class Builder {
         hubNext = tick + 6;                       // không tính lại mỗi tick (đỡ tụt FPS)
         Map<Long, Cand> map = new HashMap<>();
         int minZone = Integer.MAX_VALUE;
-        if (zones) for (Cand c : cands) minZone = Math.min(minZone, zoneRank(c.pos()));
+        if (zones) for (Cand c : cands) if (c.act() == StateDiff.Act.PLACE && c.prio() == 0 && supported(c)) minZone = Math.min(minZone, zoneRank(c.pos()));
         for (Cand c : cands) {
             if (c.act() != StateDiff.Act.PLACE || c.prio() != 0 || !supported(c)) continue;
             if (zones && zoneRank(c.pos()) != minZone) continue;
@@ -1413,12 +1414,12 @@ public final class Builder {
 
     /** Thứ tự dự phòng khi không có chỗ đứng tối ưu: ô đã có điểm tựa, gần người chơi nhất (không chạy tới ô trơ trọi ở xa). */
     private int orderNear(Cand a, Cand b) {
+        boolean sa = supported(a), sb = supported(b);
+        if (sa != sb) return sa ? -1 : 1;
         if (zones) {
             int za = zoneRank(a.pos()), zb = zoneRank(b.pos());
             if (za != zb) return Integer.compare(za, zb);
         }
-        boolean sa = supported(a), sb = supported(b);
-        if (sa != sb) return sa ? -1 : 1;
         if (a.prio() != b.prio()) return Integer.compare(a.prio(), b.prio());
         return Double.compare(Vec3d.ofCenter(a.pos()).squaredDistanceTo(nearPos), Vec3d.ofCenter(b.pos()).squaredDistanceTo(nearPos));
     }
@@ -1440,12 +1441,12 @@ public final class Builder {
     }
 
     private int order(Cand a, Cand b) {
+        boolean sa = supported(a), sb = supported(b);
+        if (sa != sb) return sa ? -1 : 1;              // ô đã có điểm tựa luôn trước (ô chưa tựa được ở khu/hàng đầu không được chặn cả tầng)
         if (zones) {
             int za = zoneRank(a.pos()), zb = zoneRank(b.pos());
             if (za != zb) return Integer.compare(za, zb);
         }
-        boolean sa = supported(a), sb = supported(b);
-        if (sa != sb) return sa ? -1 : 1;
         if (a.prio() != b.prio()) return Integer.compare(a.prio(), b.prio());
         if (road) {                                   // sàn đường thẳng: từng hàng ngang đường, từ giữa ra hai bên
             int qa = roadRow(a.pos()), qb = roadRow(b.pos());
@@ -1631,6 +1632,22 @@ public final class Builder {
             }
         }
         Planner.pending = pend;
+        // ô chưa có điểm tựa nào (kể cả ô vừa đặt chờ xác nhận): tìm đường / giàn giáo cũng vô ích -> không tính nặng, không chạy qua chạy lại.
+        // Chỉ khi nó là cụm block LƠ LỬNG thật sự (cả cụm không dính block thật nào) mới bắc cầu kính; còn lại hoãn êm tới khi xây tới gần.
+        if (t.kind == Kind.PLACE && !t.scaffold && !hasSupportNow(mc, t.pos)) {
+            if (waitForSupport(t)) return;
+            if (floatingGroup(mc, sw, t.pos) && trySupportChain(mc, sw, t)) return;
+            unsupportedSkips++;
+            if (explained.add(t.pos)) {
+                whyText = t.pos.toShortString() + ": chưa có điểm tựa – xây tới gần sẽ tự làm";
+                whyTick = tick;
+            }
+            if (layerRound >= Math.max(1, Config.layerRetries)) { fail(mc, t, "không có điểm tựa (các ô quanh nó không xây được)"); return; }   // đã thử lại nhiều vòng: bỏ qua, kẻo kẹt cả tầng
+            deferred.add(t.pos);
+            stack.clear();
+            nextActionTick = Math.max(nextActionTick, tick + 1);
+            return;
+        }
         Planner.Found f = Planner.find(mc, sw, Vec3d.ofCenter(t.pos), solverFor(mc, t, Set.of()), t.ap);
         if (f != null) {
             t.found = f;
@@ -1643,7 +1660,7 @@ public final class Builder {
         // không có cách trực tiếp -> thử giàn giáo làm điểm tựa, rồi dựng cột để leo
         if (t.kind == Kind.PLACE && !t.scaffold && waitForSupport(t)) return;
         // block lơ lửng (không có điểm tựa thật): bắc cầu kính từ chỗ có block thật tới sát nó rồi đặt
-        if (t.kind == Kind.PLACE && !t.scaffold && trySupportChain(mc, sw, t)) return;
+        if (t.kind == Kind.PLACE && !t.scaffold && floatingGroup(mc, sw, t.pos) && trySupportChain(mc, sw, t)) return;
         if (t.kind == Kind.PLACE && !t.scaffold && tryClimb(mc, sw, t)) return;
         if (t.kind == Kind.PLACE && trySupportScaffold(mc, sw, t)) return;
         if (tryPillar(mc, sw, t)) return;
@@ -1787,6 +1804,40 @@ public final class Builder {
         st.depth = 3;
         stack.push(st);
         diag = "bắc cầu kính tới block lơ lửng";
+        return true;
+    }
+
+    private boolean hasSupportNow(MinecraftClient mc, BlockPos pos) {
+        for (Direction d : Direction.values()) {
+            BlockPos q = pos.offset(d);
+            if (recent.containsKey(q)) return true;
+            BlockState st = mc.world.getBlockState(q);
+            if (!st.isAir() && st.getFluidState().isEmpty()) return true;
+        }
+        return false;
+    }
+
+    /** Cụm block ảo dính liền với start (tối đa 150 ô) mà KHÔNG có ô nào chạm/đã là block thật -> thật sự lơ lửng, cần cầu. */
+    private boolean floatingGroup(MinecraftClient mc, WorldSchematic sw, BlockPos start) {
+        ArrayDeque<BlockPos> q = new ArrayDeque<>();
+        Set<BlockPos> seen = new HashSet<>();
+        q.add(start); seen.add(start);
+        while (!q.isEmpty()) {
+            BlockPos cur = q.poll();
+            BlockState cw = mc.world.getBlockState(cur);
+            if (!cw.isAir() && cw.getFluidState().isEmpty() && !scaffolds.contains(cur)) return false;
+            for (Direction d : Direction.values()) {
+                BlockPos n = cur.offset(d);
+                if (seen.contains(n)) continue;
+                if (!sw.getBlockState(n).isAir()) {
+                    if (seen.size() >= 150) return false;
+                    seen.add(n); q.add(n);
+                    continue;
+                }
+                BlockState ws = mc.world.getBlockState(n);
+                if (!ws.isAir() && ws.getFluidState().isEmpty() && !scaffolds.contains(n)) return false;
+            }
+        }
         return true;
     }
 
