@@ -101,7 +101,7 @@ public final class Nav {
                     }
                 }
                 int stepCost = 1;
-                if (target == null && passable(n) && passable(n.up()) && passable(cur.pos.up(2))) {
+                if (Config.gapJump && target == null && passable(n) && passable(n.up()) && passable(cur.pos.up(2))) {
                     // chỗ trống 1–2 ô: chạy nước rút + nhảy qua (cùng độ cao)
                     for (int g = 1; g <= 2; g++) {
                         BlockPos far = cur.pos.offset(d, g + 1);

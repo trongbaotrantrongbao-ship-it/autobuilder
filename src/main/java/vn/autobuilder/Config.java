@@ -47,6 +47,7 @@ public final class Config {
     public static int chestRadius = 48;           // bán kính tìm rương
     public static int chestDelayTicks = 2;        // nhịp mở rương / lấy đồ
     public static boolean fastMode = true;    // đặt nhanh kiểu "Easy Place": nhiều block / tick, không chờ xoay đầu
+    public static boolean gapJump = false;    // cho phép nhảy qua chỗ trống (mặc định TẮT: dễ rơi / mất totem)
     public static boolean sweepAim = true;    // đặt kiểu người chơi: tâm ngắm lướt thật nhanh qua từng block, đặt đúng điểm tâm đang chỉ
     public static int placePerTick = 4;       // số block tối đa mỗi tick ở chế độ nhanh (kiểu Nuker: quét hết block trong bán kính, đặt nhiều block mỗi tick)
     public static double fastRange = 4.0;     // bán kính đặt nhanh quanh mắt (tối đa 4 block)
@@ -115,6 +116,7 @@ public final class Config {
         aimSettleTicks = 0;
         delayTicks = 0;
         adjustDelayTicks = 1;
+        gapJump = false;
         fastMode = true;
         fastDelayTicks = 0;
         placePerTick = 9;

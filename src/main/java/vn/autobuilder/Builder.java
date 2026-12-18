@@ -996,7 +996,7 @@ public final class Builder {
      */
     private Task hubTask(MinecraftClient mc, WorldSchematic sw, List<Cand> cands) {
         if (tick < hubNext) return null;
-        hubNext = tick + 1;
+        hubNext = tick + 6;                       // không tính lại mỗi tick (đỡ tụt FPS)
         Map<Long, Cand> map = new HashMap<>();
         int minZone = Integer.MAX_VALUE;
         if (zones) for (Cand c : cands) minZone = Math.min(minZone, zoneRank(c.pos()));
@@ -1008,7 +1008,7 @@ public final class Builder {
         if (map.isEmpty()) return null;
         long t0 = System.nanoTime();
         long dl = t0 + 70_000_000L;
-        List<Nav.Node> nodes = new Nav(mc, sw).reachable(mc.player.getBlockPos(), 40, 6000, dl);
+        List<Nav.Node> nodes = new Nav(mc, sw).reachable(mc.player.getBlockPos(), 24, 3500, dl);
         double R = Config.reach - 0.2, R2 = R * R;
         int ri = (int) Math.ceil(R);
         BlockPos.Mutable m = new BlockPos.Mutable();
@@ -1016,14 +1016,19 @@ public final class Builder {
         int checked = 0;
         for (Nav.Node n : nodes) {
             if ((++checked & 15) == 0 && System.nanoTime() > dl) break;
-            if (n.cost == 0 || hubBad.getOrDefault(n.pos, 0) > tick) continue;
+            if (hubBad.getOrDefault(n.pos, 0) > tick) continue;
             Vec3d eye = Planner.eyeAt(n.pos);
             int ex = MathHelper.floor(eye.x), ey = MathHelper.floor(eye.y), ez = MathHelper.floor(eye.z), cnt = 0;
             for (int dx = -ri; dx <= ri; dx++) for (int dy = -ri; dy <= ri; dy++) for (int dz = -ri; dz <= ri; dz++) {
                 m.set(ex + dx, ey + dy, ez + dz);
                 if (map.containsKey(m.asLong()) && Vec3d.ofCenter(m).squaredDistanceTo(eye) <= R2) cnt++;
             }
-            if (cnt > 0) scored.add(new Object[]{n, cnt, Math.min(cnt, 30) - n.cost * 0.15 - Planner.roadPenalty(n.pos)});
+            if (cnt > 0) {
+                // đi ít nhất có thể: đặt hết từ chỗ đang đứng trước, chỉ đi khi chỗ khác hơn rõ rệt; ưu tiên ô sát mép
+                double sc = Math.min(cnt, 20) - n.cost * 0.6 - Planner.roadPenalty(n.pos) + (n.cost == 0 ? 2.0 : 0);
+                if (nearEdge(mc, n.pos)) sc += 1.0;
+                scored.add(new Object[]{n, cnt, sc});
+            }
         }
         if (scored.isEmpty()) return null;
         scored.sort((a, b) -> Double.compare((double) b[2], (double) a[2]));
@@ -1044,12 +1049,24 @@ public final class Builder {
                         badKeys.getOrDefault(c.pos(), Set.of()), null);
                 if (pl == null || Planner.isSpoofed(pl)) continue;
                 Task t = makeTask(mc, sw, c);
-                if (t != null) { t.hub = n; diag = "đi tới chỗ đứng tối ưu (" + scored.get(k)[1] + " block)"; }
+                if (t != null) {
+                    if (n.cost == 0) diag = "đặt ngay từ chỗ đang đứng (" + scored.get(k)[1] + " block)";
+                    else { t.hub = n; diag = "đi tới chỗ đứng tối ưu (" + scored.get(k)[1] + " block)"; }
+                }
                 return t;
             }
             hubBad.put(n.pos, tick + 200);
         }
         return null;
+    }
+
+    /** Ô đứng nằm sát mép sàn (có ô bên cạnh không có nền) – chỗ đứng tốt để đặt tiếp ra ngoài. */
+    private boolean nearEdge(MinecraftClient mc, BlockPos p) {
+        for (Direction d : Direction.Type.HORIZONTAL) {
+            BlockPos q = p.offset(d).down();
+            if (mc.world.getBlockState(q).isAir()) return true;
+        }
+        return false;
     }
 
     /** Danh sách việc của tầng thấp nhất còn việc (null = hết việc, hoặc đang dọn giàn giáo giữa tầng). */
