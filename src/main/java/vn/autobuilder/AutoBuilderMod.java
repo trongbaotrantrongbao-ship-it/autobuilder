@@ -18,7 +18,7 @@ public class AutoBuilderMod implements ClientModInitializer {
     public static final ChestManager CHESTS = new ChestManager();
 
     private static KeyBinding toggleKey;
-    private static KeyBinding menuKey, pauseKey;
+    private static KeyBinding menuKey, pauseKey, printerKey;
 
     @Override
     public void onInitializeClient() {
@@ -33,6 +33,8 @@ public class AutoBuilderMod implements ClientModInitializer {
 
         pauseKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.autobuilder.pause", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, cat));
+        printerKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.autobuilder.printer", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, cat));
         FrameRenderer.register();
         AliceHud.register();
 
@@ -42,6 +44,7 @@ public class AutoBuilderMod implements ClientModInitializer {
             }
             while (toggleKey.wasPressed()) toggle(mc);
             while (pauseKey.wasPressed()) BUILDER.setPaused(mc, !BUILDER.paused);
+            while (printerKey.wasPressed()) BUILDER.setPrinter(mc, !BUILDER.printerOn);
             Spoofer.flush(mc);
             BUILDER.onTick(mc);
         });
@@ -50,6 +53,7 @@ public class AutoBuilderMod implements ClientModInitializer {
                 dispatcher.register(ClientCommandManager.literal("autobuilder")
                         .then(ClientCommandManager.literal("start").executes(c -> { toggleOn(MinecraftClient.getInstance()); return 1; }))
                         .then(ClientCommandManager.literal("pause").executes(c -> { BUILDER.setPaused(MinecraftClient.getInstance(), !BUILDER.paused); return 1; }))
+                        .then(ClientCommandManager.literal("printer").executes(c -> { MinecraftClient m = MinecraftClient.getInstance(); BUILDER.setPrinter(m, !BUILDER.printerOn); return 1; }))
                         .then(ClientCommandManager.literal("stop").executes(c -> { BUILDER.setEnabled(MinecraftClient.getInstance(), false); return 1; }))
                         .then(ClientCommandManager.literal("menu").executes(c -> {
                             MinecraftClient mc = MinecraftClient.getInstance();

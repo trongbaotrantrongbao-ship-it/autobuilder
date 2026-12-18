@@ -47,6 +47,9 @@ public final class Config {
     public static int chestRadius = 48;           // bán kính tìm rương
     public static int chestDelayTicks = 2;        // nhịp mở rương / lấy đồ
     public static boolean fastMode = true;    // đặt nhanh kiểu "Easy Place": nhiều block / tick, không chờ xoay đầu
+    public static int printerDelay = 1;       // Printer: nghỉ giữa 2 đợt đặt (tick)
+    public static double printerRange = 4.0;  // Printer: bán kính đặt (tối đa 4)
+    public static boolean printerStatus = true; // Printer: hiện dòng trạng thái trên hotbar
     public static boolean gapJump = false;    // cho phép nhảy qua chỗ trống (mặc định TẮT: dễ rơi / mất totem)
     public static boolean sweepAim = true;    // đặt kiểu người chơi: tâm ngắm lướt thật nhanh qua từng block, đặt đúng điểm tâm đang chỉ
     public static int placePerTick = 4;       // số block tối đa mỗi tick ở chế độ nhanh (kiểu Nuker: quét hết block trong bán kính, đặt nhiều block mỗi tick)
@@ -117,6 +120,8 @@ public final class Config {
         delayTicks = 0;
         adjustDelayTicks = 1;
         gapJump = false;
+        printerDelay = Math.max(0, Math.min(10, printerDelay));
+        printerRange = Math.max(1.0, Math.min(4.0, printerRange));
         fastMode = true;
         fastDelayTicks = 0;
         placePerTick = 9;

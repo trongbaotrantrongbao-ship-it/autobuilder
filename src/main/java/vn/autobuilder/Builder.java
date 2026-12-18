@@ -178,6 +178,71 @@ public final class Builder {
         Util.chat(mc, p ? "§eTẠM DỪNG§r – bấm lại để tiếp tục (tiến độ vẫn giữ nguyên)." : "§aTIẾP TỤC XÂY§r.");
     }
 
+    // ---- Module PRINTER: đứng yên, tự đặt MỌI block ảo trong tầm (đúng 100% state, đầu xoay theo từng block), bạn tự đi
+    public boolean printerOn;
+    private int printerNext, printerPlaced, printerStatTick;
+
+    public void setPrinter(MinecraftClient mc, boolean on) {
+        if (on == printerOn) return;
+        if (on) {
+            if (SchematicWorldHandler.getSchematicWorld() == null) { Util.chat(mc, "§eChưa nạp schematic trong Litematica."); return; }
+            if (enabled) setEnabled(mc, false);
+            printerOn = true;
+            zones = false; road = false; strips = false;
+            recent.clear(); recentKey.clear(); fastFails.clear(); fastBanned.clear(); strictReal.clear();
+            lastCollectTick = -1; placedPos.clear(); cleaningUp = false; escaping = false; wandering = false; printerPlaced = 0; printerNext = 0; lookPoint = null; mover.stop(mc);
+            PrinterBridge.apply(false);                 // Printer ngoài (nếu có) tắt đi để không đặt trùng
+            Util.chat(mc, "§aPRINTER BẬT§r – tự đặt mọi block ảo trong " + String.format("%.1f", Config.printerRange)
+                    + " block quanh bạn, đúng state, đầu xoay theo từng block. Bạn tự đi tới chỗ cần xây.");
+        } else {
+            printerOn = false;
+            lookPoint = null;
+            mover.lockYaw = false;
+            Util.chat(mc, "§cPRINTER TẮT§r (đã đặt " + printerPlaced + " block).");
+        }
+    }
+
+    private List<Cand> collectAura(MinecraftClient mc, WorldSchematic sw) {
+        supW = mc.world;
+        ClientWorld w = mc.world;
+        Vec3d eye = mc.player.getEyePos();
+        double lim = Math.min(Config.printerRange, Config.reach) + 0.9;
+        int r = (int) Math.ceil(lim);
+        BlockPos base = BlockPos.ofFloored(eye);
+        BlockPos.Mutable m = new BlockPos.Mutable();
+        List<Cand> out = new ArrayList<>();
+        for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++) {
+            m.set(base.getX() + dx, base.getY() + dy, base.getZ() + dz);
+            if (Vec3d.ofCenter(m).squaredDistanceTo(eye) > lim * lim) continue;
+            BlockState schem = sw.getBlockState(m);
+            if (schem.isAir()) continue;
+            if (StateDiff.diff(w.getBlockState(m), schem) != StateDiff.Act.PLACE) continue;   // chỉ đặt vào ô trống; không đào / sửa block sai
+            Cand c = new Cand(m.toImmutable(), StateDiff.Act.PLACE, 0);
+            if (!supported(c)) continue;                  // luôn cần điểm tựa thật
+            out.add(c);
+        }
+        return out;
+    }
+
+    private void printerTick(MinecraftClient mc, WorldSchematic sw) {
+        if (sw == null || mc.currentScreen != null || mc.player == null) return;
+        tick++;
+        detectSetback(mc);
+        headStep(mc);
+        verifyRecent(mc, sw);
+        if (tick % 200 == 0) fastFails.clear();
+        if (tick >= printerNext && tick >= burstPauseUntil) {
+            int n = fastBurst(mc, sw);
+            printerNext = tick + Math.max(0, Config.printerDelay);
+            if (n > 0) lastCollectTick = -1;
+        }
+        printerPlaced = placedPos.size();
+        if (Config.printerStatus && tick - printerStatTick >= 10) {
+            printerStatTick = tick;
+            Util.status(mc, "PRINTER · đã đặt " + printerPlaced + " · tầm " + String.format("%.1f", Config.printerRange));
+        }
+    }
+
     private void markPlaced(BlockPos p) { if (placedPos.add(p)) placeCount++; }
 
     /** Cập nhật dữ liệu bảng HUD (nhẹ: tính mỗi 10 tick; danh sách vật liệu mỗi 40 tick). */
@@ -305,6 +370,7 @@ public final class Builder {
 
     public void setEnabled(MinecraftClient mc, boolean on) {
         if (on == enabled) return;
+        if (on && printerOn) setPrinter(mc, false);
         enabled = on;
         if (on) {
             targets = new ArrayList<>(scanner.found);
@@ -394,7 +460,7 @@ public final class Builder {
         if (scanner.st == Scanner.St.RUNNING) {
             if (sw == null) scanner.st = Scanner.St.IDLE;
             else {
-                int ms = !enabled || waitFinal || layerCheckPending ? Config.scanMsPerTick : Math.max(1, Math.min(10, Config.scanMsPerTick / 3));
+                int ms = (!enabled && !printerOn) || waitFinal || layerCheckPending ? Config.scanMsPerTick : Math.max(1, Math.min(10, Config.scanMsPerTick / 3));
                 scanner.tick(mc, sw, (long) ms * 1_000_000L);
                 diag = "quét";
             }
@@ -415,6 +481,7 @@ public final class Builder {
         }
         chestWasBusy = cb;
 
+        if (printerOn && !enabled) { printerTick(mc, sw); return; }
         if (!enabled) { AutoEat.reset(mc); return; }
         if (paused) { mover.stop(mc); lastProgress = tick; return; }
         if (buyer.busy() || cb) { mover.stop(mc); lastProgress = tick; return; }
@@ -673,7 +740,7 @@ public final class Builder {
 
         // mọi block của tầng đang xây nằm trong hình cầu bán kính tầm với quanh mắt, theo thứ tự xây
         Vec3d eye = p.getEyePos();
-        double lim = Math.min(Config.fastRange, Config.reach) + 0.9;
+        double lim = Math.min(printerOn && !enabled ? Config.printerRange : Config.fastRange, Config.reach) + 0.9;
         List<Cand> near = new ArrayList<>();
         for (Cand c : cands) {
             if (recent.containsKey(c.pos()) || fastFails.getOrDefault(c.pos(), 0) >= 2 || strictReal.contains(c.pos())) continue;
@@ -1078,6 +1145,12 @@ public final class Builder {
     /** Danh sách việc của tầng thấp nhất còn việc (null = hết việc, hoặc đang dọn giàn giáo giữa tầng). */
     private List<Cand> collect(MinecraftClient mc, WorldSchematic sw) {
         supW = mc.world;
+        if (printerOn && !enabled) {
+            if (lastCollectTick == tick && lastCollect != null) return lastCollect;
+            lastCollect = collectAura(mc, sw);
+            lastCollectTick = tick;
+            return lastCollect;
+        }
         if (lastCollectTick == tick && lastCollect != null) return lastCollect;   // 1 tick chỉ quét 1 lần
         List<Cand> r = collect0(mc, sw);
         lastCollect = r;
