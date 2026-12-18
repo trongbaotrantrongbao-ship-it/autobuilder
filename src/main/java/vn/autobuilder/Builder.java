@@ -533,7 +533,7 @@ public final class Builder {
                 if (cleaningUp) return;               // pickTask vừa yêu cầu dọn giàn giáo giữa các tầng
                 if (idleWait) { idleWait = false; return; }          // còn block đang chờ server xác nhận: chưa kết luận gì
                 if (!scaffolds.isEmpty()) { cleaningUp = true; cleanFinal = true; return; }
-                if (finished) { Util.status(mc, "Đã xong việc – đang chờ block/đồ mới (bấm K để tắt)"); return; }
+                if (finished) { Util.status(mc, "Đã xong việc – đang chờ block/đồ mới (tắt bằng menu hoặc /autobuilder stop)"); return; }
                 finishOrRevive(mc);                    // thử lại ô bỏ cuộc / quét kiểm tra lần cuối / báo hoàn thành
                 return;
             }
@@ -666,7 +666,7 @@ public final class Builder {
         }
         Util.chat(mc, "§aĐã xử lý hết việc hiện có§r – đã đặt " + placedPos.size() + " block. Bỏ qua " + blacklist.size() + " vị trí không xử lý được."
                 + (k > 0 ? "\n§eCòn lỗi tại: " + left + (k > 5 ? " ..." : "") + " (xem viền đỏ / tự sửa tay)" : "") + missingSummary()
-                + "\n§7Mod VẪN BẬT và tự làm tiếp nếu có block/đồ mới. Bấm K để tắt.");
+                + "\n§7Mod VẪN BẬT và tự làm tiếp nếu có block/đồ mới. Tắt bằng menu hoặc /autobuilder stop.");
         finished = true;
         rescanIn = 60;
         return false;

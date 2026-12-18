@@ -17,7 +17,6 @@ public class AutoBuilderMod implements ClientModInitializer {
     public static final Builder BUILDER = new Builder();
     public static final ChestManager CHESTS = new ChestManager();
 
-    private static KeyBinding toggleKey;
     private static KeyBinding menuKey, pauseKey, printerKey;
 
     @Override
@@ -26,8 +25,6 @@ public class AutoBuilderMod implements ClientModInitializer {
         CHESTS.load();
 
         KeyBinding.Category cat = KeyBinding.Category.create(Identifier.of("autobuilder", "main"));
-        toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.autobuilder.toggle", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, cat));
         menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.autobuilder.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, cat));
 
@@ -42,7 +39,6 @@ public class AutoBuilderMod implements ClientModInitializer {
             while (menuKey.wasPressed()) {
                 if (mc.currentScreen == null && mc.player != null) mc.setScreen(new MenuScreen());
             }
-            while (toggleKey.wasPressed()) toggle(mc);
             while (pauseKey.wasPressed()) BUILDER.setPaused(mc, !BUILDER.paused);
             while (printerKey.wasPressed()) BUILDER.setPrinter(mc, !BUILDER.printerOn);
             Spoofer.flush(mc);
@@ -67,11 +63,6 @@ public class AutoBuilderMod implements ClientModInitializer {
                                             Config.save();
                                             Util.chat(MinecraftClient.getInstance(), "Bán kính quét = " + Config.scanRadius);
                                             return 1; })))));
-    }
-
-    private static void toggle(MinecraftClient mc) {
-        if (BUILDER.isEnabled()) BUILDER.setEnabled(mc, false);
-        else toggleOn(mc);
     }
 
     private static void toggleOn(MinecraftClient mc) {
