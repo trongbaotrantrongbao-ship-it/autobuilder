@@ -112,7 +112,7 @@ public final class Mover {
             p.setYaw(p.getYaw() + MathHelper.clamp(diff, -40f, 40f));
             fwd = Math.abs(diff) < 60 && !(last && hd < 0.45);
         }
-        boolean jump = p.isOnGround() && (wp.getY() > p.getBlockPos().getY() || p.horizontalCollision);
+        boolean jump = p.isOnGround() && (wp.getY() > p.getBlockPos().getY() || (p.horizontalCollision && stuckTicks % 40 > 12));   // chỉ nhảy khi phải bước lên bậc (hoặc đang kẹt thật)
         boolean gap = gapSegment();
         if (gap) {                                   // nhảy qua chỗ trống: chạy nước rút, bật nhảy sát mép ô đang đứng
             BlockPos prev = idx > 0 ? path.get(idx - 1) : startPos;

@@ -368,7 +368,8 @@ public final class Builder {
         ClientPlayerEntity p = mc.player;
         Task top = stack.peek();
         if (Config.sneakEdge && enabled && !escaping && !cleaningUp && p.isOnGround() && !p.isTouchingWater()
-                && (top == null || top.phase != Phase.PILLAR) && !mover.descending(p) && !mover.gapSegment()) {
+                && (top == null || top.phase != Phase.PILLAR) && !mover.descending(p) && !mover.gapSegment()
+                && !mover.busy()) {   // chỉ ngồi khi đứng đặt block; đang đi thì không ngồi (ngồi đi rất chậm)
             ClientWorld w = mc.world;
             outer:
             for (double dx = -0.65; dx <= 0.65; dx += 0.65) for (double dz = -0.65; dz <= 0.65; dz += 0.65) {
@@ -393,7 +394,7 @@ public final class Builder {
         if (scanner.st == Scanner.St.RUNNING) {
             if (sw == null) scanner.st = Scanner.St.IDLE;
             else {
-                int ms = !enabled || waitFinal || layerCheckPending ? Config.scanMsPerTick : Math.max(1, Math.min(30, Config.scanMsPerTick / 3));
+                int ms = !enabled || waitFinal || layerCheckPending ? Config.scanMsPerTick : Math.max(1, Math.min(10, Config.scanMsPerTick / 3));
                 scanner.tick(mc, sw, (long) ms * 1_000_000L);
                 diag = "quét";
             }
@@ -1007,7 +1008,7 @@ public final class Builder {
         }
         if (map.isEmpty()) return null;
         long t0 = System.nanoTime();
-        long dl = t0 + 70_000_000L;
+        long dl = t0 + 30_000_000L;
         List<Nav.Node> nodes = new Nav(mc, sw).reachable(mc.player.getBlockPos(), 24, 3500, dl);
         double R = Config.reach - 0.2, R2 = R * R;
         int ri = (int) Math.ceil(R);
@@ -1026,13 +1027,13 @@ public final class Builder {
             if (cnt > 0) {
                 // đi ít nhất có thể: đặt hết từ chỗ đang đứng trước, chỉ đi khi chỗ khác hơn rõ rệt; ưu tiên ô sát mép
                 double sc = Math.min(cnt, 20) - n.cost * 0.6 - Planner.roadPenalty(n.pos) + (n.cost == 0 ? 2.0 : 0);
-                if (nearEdge(mc, n.pos)) sc += 1.0;
+                if (nearEdge(mc, n.pos)) sc += 0.4;
                 scored.add(new Object[]{n, cnt, sc});
             }
         }
         if (scored.isEmpty()) return null;
         scored.sort((a, b) -> Double.compare((double) b[2], (double) a[2]));
-        long dl2 = System.nanoTime() + 60_000_000L;
+        long dl2 = System.nanoTime() + 25_000_000L;
         for (int k = 0; k < Math.min(8, scored.size()) && System.nanoTime() < dl2; k++) {
             Nav.Node n = (Nav.Node) scored.get(k)[0];
             Vec3d eye = Planner.eyeAt(n.pos);
@@ -1547,7 +1548,7 @@ public final class Builder {
         Vec3d tc = Vec3d.ofCenter(t.pos);
         double bd = mc.player.getEyePos().distanceTo(tc) - 1.5;
         Nav.Node best = null;
-        for (Nav.Node n : new Nav(mc, sw).reachable(mc.player.getBlockPos(), 40, 6000, System.nanoTime() + 60_000_000L)) {
+        for (Nav.Node n : new Nav(mc, sw).reachable(mc.player.getBlockPos(), 40, 6000, System.nanoTime() + 25_000_000L)) {
             if (n.cost == 0) continue;
             double d = Planner.eyeAt(n.pos).distanceTo(tc);
             if (d < bd) { bd = d; best = n; }

@@ -205,7 +205,7 @@ public final class Planner {
                 if (q != null) return new Found(q, List.of(), 0, ft);
             }
         }
-        long deadline = System.nanoTime() + 90_000_000L;      // tối đa ~25ms mỗi lần tìm chỗ đứng: không bao giờ làm đứng hình game
+        long deadline = System.nanoTime() + 40_000_000L;      // tối đa ~25ms mỗi lần tìm chỗ đứng: không bao giờ làm đứng hình game
         // pha 1: quanh người chơi; pha 2 (khi mục tiêu ở xa): tìm đường đi bộ tới tận chỗ có block cần đặt
         int[][] phases = {{8, 1500, 400}, {40, 6000, 500}};
         List<Nav.Node> firstNodes = null;

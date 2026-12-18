@@ -76,16 +76,18 @@ public final class Nav {
     public List<Node> reachable(BlockPos start, int radius, int maxNodes, long deadline) {
         List<Node> out = new ArrayList<>();
         Map<BlockPos, Node> seen = new HashMap<>();
-        ArrayDeque<Node> q = new ArrayDeque<>();
+        java.util.PriorityQueue<Node> q = new java.util.PriorityQueue<>((a, b) -> Integer.compare(a.cost, b.cost));
         Node root = new Node(start, null, 0);
         seen.put(start, root);
         q.add(root);
-        out.add(root);
+        java.util.Set<BlockPos> done = new java.util.HashSet<>();
 
         int guard = 0;
         while (!q.isEmpty() && out.size() < maxNodes) {
             if ((++guard & 63) == 0 && System.nanoTime() > deadline) break;
             Node cur = q.poll();
+            if (!done.add(cur.pos)) continue;
+            out.add(cur);
             for (Direction d : Direction.Type.HORIZONTAL) {
                 BlockPos n = cur.pos.offset(d);
                 if (Math.abs(n.getX() - start.getX()) > radius || Math.abs(n.getZ() - start.getZ()) > radius) continue;
@@ -100,7 +102,7 @@ public final class Nav {
                         if (standable(m)) { target = m; break; }
                     }
                 }
-                int stepCost = 1;
+                int stepCost = target == null ? 1 : (target.getY() > cur.pos.getY() ? 3 : target.getY() < cur.pos.getY() ? 2 : 1);   // bước lên/xuống tốn hơn: ưu tiên đi vòng cho khỏi nhảy
                 if (Config.gapJump && target == null && passable(n) && passable(n.up()) && passable(cur.pos.up(2))) {
                     // chỗ trống 1–2 ô: chạy nước rút + nhảy qua (cùng độ cao)
                     for (int g = 1; g <= 2; g++) {
@@ -112,11 +114,12 @@ public final class Nav {
                     }
                 }
                 if (target == null || Math.abs(target.getY() - start.getY()) > 8) continue;
-                if (seen.containsKey(target)) continue;
+                if (done.contains(target)) continue;
+                Node old = seen.get(target);
+                if (old != null && old.cost <= cur.cost + stepCost) continue;
                 Node nn = new Node(target, cur, cur.cost + stepCost);
                 seen.put(target, nn);
                 q.add(nn);
-                out.add(nn);
             }
         }
         return out;
