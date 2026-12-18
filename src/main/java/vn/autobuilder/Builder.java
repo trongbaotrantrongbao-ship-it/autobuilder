@@ -181,6 +181,7 @@ public final class Builder {
     // ---- Module PRINTER: đứng yên, tự đặt MỌI block ảo trong tầm (đúng 100% state, đầu xoay theo từng block), bạn tự đi
     public boolean printerOn;
     private int printerNext, printerPlaced, printerStatTick;
+    private String printerInfo = "";
 
     public void setPrinter(MinecraftClient mc, boolean on) {
         if (on == printerOn) return;
@@ -211,16 +212,27 @@ public final class Builder {
         BlockPos base = BlockPos.ofFloored(eye);
         BlockPos.Mutable m = new BlockPos.Mutable();
         List<Cand> out = new ArrayList<>();
+        int inRange = 0, noSup = 0, noItem = 0;
+        Set<String> miss = new LinkedHashSet<>();
         for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++) {
             m.set(base.getX() + dx, base.getY() + dy, base.getZ() + dz);
             if (Vec3d.ofCenter(m).squaredDistanceTo(eye) > lim * lim) continue;
             BlockState schem = sw.getBlockState(m);
             if (schem.isAir()) continue;
             if (StateDiff.diff(w.getBlockState(m), schem) != StateDiff.Act.PLACE) continue;   // chỉ đặt vào ô trống; không đào / sửa block sai
+            inRange++;
+            Item it = itemOf(sw, m, schem);
+            if (it == Items.AIR || Util.count(mc.player, it) <= 0) {
+                noItem++;
+                if (miss.size() < 3) miss.add(it == Items.AIR ? "?" : Util.englishName(it));
+            }
             Cand c = new Cand(m.toImmutable(), StateDiff.Act.PLACE, 0);
-            if (!supported(c)) continue;                  // luôn cần điểm tựa thật
+            if (!supported(c)) { noSup++; continue; }     // luôn cần điểm tựa thật
             out.add(c);
         }
+        printerInfo = inRange == 0 ? "không có block ảo cần đặt trong tầm"
+                : inRange + " ô trong tầm" + (noItem > 0 ? " · thiếu đồ " + noItem + " (" + String.join(", ", miss) + ")" : "")
+                + (noSup > 0 ? " · chưa có điểm tựa " + noSup : "");
         return out;
     }
 
@@ -239,7 +251,7 @@ public final class Builder {
         printerPlaced = placedPos.size();
         if (Config.printerStatus && tick - printerStatTick >= 10) {
             printerStatTick = tick;
-            Util.status(mc, "PRINTER · đã đặt " + printerPlaced + " · tầm " + String.format("%.1f", Config.printerRange));
+            Util.status(mc, "PRINTER · đã đặt " + printerPlaced + " · " + printerInfo);
         }
     }
 
@@ -1105,7 +1117,10 @@ public final class Builder {
             }
         }
         if (scored.isEmpty()) return null;
-        scored.sort((a, b) -> Double.compare((double) b[2], (double) a[2]));
+        // đang đứng ở chỗ có block đặt được thì ĐẶT LUÔN từ đây (đặt nhanh trước, sai chỗ nào mod tự sửa sau), không đi chỗ khác
+        for (int k = 0; k < scored.size(); k++) if (((Nav.Node) scored.get(k)[0]).cost == 0) { Object[] root = scored.remove(k); scored.add(0, root); break; }
+        boolean rootFirst = ((Nav.Node) scored.get(0)[0]).cost == 0;
+        if (!rootFirst) scored.sort((a, b) -> Double.compare((double) b[2], (double) a[2]));
         long dl2 = System.nanoTime() + 25_000_000L;
         for (int k = 0; k < Math.min(8, scored.size()) && System.nanoTime() < dl2; k++) {
             Nav.Node n = (Nav.Node) scored.get(k)[0];

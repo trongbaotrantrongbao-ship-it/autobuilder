@@ -186,10 +186,7 @@ public final class Planner {
         double bestScore = Double.MAX_VALUE, insideBase = Double.MAX_VALUE;
         if (cur != null) {
             if (!pick) {
-                int here = reachableCount(p.getEyePos());          // đang đứng chỗ đặt được ít block -> thử tìm chỗ đặt được nhiều hơn
-                if (here >= 8 || pending.size() <= here + 2) return new Found(cur, List.of(), 0);
-                curFound = new Found(cur, List.of(), 0);
-                insideBase = -here * 0.25 - 1.0;
+                return new Found(cur, List.of(), 0);               // đặt được ngay từ chỗ đang đứng thì đặt luôn, không đi tìm chỗ "tốt hơn"
             } else {
                 double pen = ap.penalty(p.getEyePos(), focus);
                 if (pen <= 0.15) return new Found(cur, List.of(), 0);
