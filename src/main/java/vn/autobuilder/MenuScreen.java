@@ -30,7 +30,7 @@ public class MenuScreen extends Screen {
     private static final int RED       = 0xFFFF5C5C;
     private static final int AMBER     = 0xFFFFB84D;
 
-    private static final String[] TABS = {"Điều khiển", "Tốc độ", "Kho rương", "Tùy chọn", "Phạm vi", "Vật liệu"};
+    private static final String[] TABS = {"Điều khiển", "Tốc độ", "Kho rương", "Tùy chọn", "Phạm vi", "Vật liệu", "Printer"};
 
     private static final class Hit {
         int x, y, w, h;
@@ -118,6 +118,7 @@ public class MenuScreen extends Screen {
             case 2 -> tabChests(c, cx, cy, cw, ch);
             case 3 -> tabOptions(c, cx, cy, cw, ch);
             case 4 -> tabRange(c, cx, cy, cw, ch);
+            case 6 -> tabPrinter(c, cx, cy, cw, ch);
             default -> tabMaterials(c, cx, cy, cw, ch);
         }
 
@@ -204,6 +205,29 @@ public class MenuScreen extends Screen {
                 y += 11;
             }
         }
+    }
+
+    // ----------------------------------------------------------------- tab Printer
+    private void tabPrinter(DrawContext c, int x, int y, int w, int h) {
+        Builder b = AutoBuilderMod.BUILDER;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        button(c, x, y, w, 22, b.printerOn ? "PRINTER: ĐANG BẬT (bấm để tắt)" : "PRINTER: TẮT (bấm để bật)", b.printerOn ? GREEN : ACCENT, true,
+                () -> b.setPrinter(mc, !b.printerOn));
+        y += 28;
+        toggle(c, x, y, w, "Show Status Message (dòng trên hotbar)", Config.printerStatus, v -> Config.printerStatus = v); y += 18;
+        toggle(c, x, y, w, "Chat Feedback (thông báo trong chat)", Config.chatMessages, v -> Config.chatMessages = v); y += 18;
+        toggle(c, x, y, w, "Xoay đầu theo MỖI block đặt", Config.headFollow, v -> { Config.headFollow = v; if (v) Config.rotateHead = true; }); y += 18;
+        toggle(c, x, y, w, "Smart Placement: hướng tự do (piston/observer...)", Config.freeRotation, v -> Config.freeRotation = v); y += 22;
+        slider(c, x, y, w, "Aura Range (tối đa 4 block)", 1.0, 4.0, Config.printerRange, String.format("%.1f", Config.printerRange),
+                v -> Config.printerRange = Math.round(v * 10) / 10.0);
+        y += 24;
+        slider(c, x, y, w, "Aura Delay (tick giữa 2 đợt đặt)", 0, 10, Config.printerDelay, Config.printerDelay + " tick",
+                v -> Config.printerDelay = (int) Math.round(v));
+        y += 28;
+        line(c, x, y, "Schematic Only: luôn bật (không tự đi / giàn giáo / mua / đào).", MUTED); y += 12;
+        line(c, x, y, "Hopper Force Facing: luôn đúng hướng (đặt đúng 100% state).", MUTED); y += 12;
+        line(c, x, y, "Luôn cần điểm tựa thật, không xuyên tường, tầm ≤ 4 block.", MUTED); y += 12;
+        line(c, x, y, "Bật Printer thì tự tắt Auto Build và Printer ngoài (tránh đặt trùng).", MUTED);
     }
 
     // ----------------------------------------------------------------- tab Tùy chọn
