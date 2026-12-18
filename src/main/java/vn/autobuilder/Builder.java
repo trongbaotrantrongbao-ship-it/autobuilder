@@ -209,9 +209,9 @@ public final class Builder {
         if (zones && !finished && lastCollect != null) {
             int mz = Integer.MAX_VALUE;
             for (Cand c : lastCollect) mz = Math.min(mz, zoneRank(c.pos()));
-            if (mz != Integer.MAX_VALUE) { zoneNow = mz; h.region = "Khu " + (mz + 1) + "/" + (zNx * zNz) + " (9x9)"; }
+            if (mz != Integer.MAX_VALUE) { zoneNow = mz; h.region = strips ? "Hàng " + (mz + 1) + "/" + stN + " (rộng " + roadW + ")" : "Khu " + (mz + 1) + "/" + (zNx * zNz) + " (9x9)"; }
         }
-        if (road && !finished) h.region = "Đường " + roadW + "x" + roadL + " · đứng ô " + (roadW <= 9 ? (roadW + 1) / 2 : 5);
+        if (road && !strips && !finished) h.region = "Đường " + roadW + "x" + roadL + " · đứng ô " + (roadW <= 9 ? (roadW + 1) / 2 : 5);
         int dt = tick - lastHudTick;
         if (dt >= 20) { bps = (placeCount - lastHudCount) * 20.0 / dt; lastHudCount = placeCount; lastHudTick = tick; }
         h.bps = bps;
@@ -977,6 +977,11 @@ public final class Builder {
     private Task pickTask(MinecraftClient mc, WorldSchematic sw) {
         List<Cand> cands = collect(mc, sw);
         if (cands == null) return null;
+        if (strips) {
+            int mi = Integer.MAX_VALUE;
+            for (Cand c : cands) mi = Math.min(mi, stripRank(c.pos()));
+            if (mi != Integer.MAX_VALUE && mi != stripCur) { setStrip(mi); hubNext = 0; }
+        }
         if (Config.autoMove) {
             Task ht = hubTask(mc, sw, cands);
             if (ht != null) return ht;
@@ -1254,8 +1259,25 @@ public final class Builder {
             double pa = roadX ? pp.x : pp.z;
             roadFlip = Math.abs(pa - roadMax) < Math.abs(pa - roadMin);
         }
-        zones = !road && cellsN >= 40 && (dxn > ZONE || dzn > ZONE);
-        if (zones) {
+        strips = false;
+        stripCur = -1;
+        if (!road && cellsN >= 40 && wd > 11) {
+            // sàn rộng: chia thành các HÀNG rộng 9 chạy dọc theo cạnh dài; mỗi hàng xử lý như sàn đường (đứng giữa hàng, đặt cả bề ngang 9 từ 1 chỗ),
+            // xong hàng này mới sang hàng kế (đi rắn: hàng sau quay đầu ngược lại) -> ít đi lại nhất
+            strips = true;
+            roadX = dxn > dzn;
+            roadL = ln;
+            stLatMin = roadX ? minZ : minX; stLatMax = roadX ? maxZ : maxX;
+            roadMin = roadX ? minX : minZ; roadMax = roadX ? maxX : maxZ;
+            double pl = roadX ? pp.z : pp.x, pa = roadX ? pp.x : pp.z;
+            stFlipLat = Math.abs(pl - stLatMax) < Math.abs(pl - stLatMin);
+            stFlipAxis = Math.abs(pa - roadMax) < Math.abs(pa - roadMin);
+            stN = (wd + 8) / 9;
+            road = true;
+            setStrip(0);
+        }
+        zones = strips || (!road && cellsN >= 40 && (dxn > ZONE || dzn > ZONE));
+        if (zones && !strips) {
             zMinX = minX; zMinZ = minZ;
             zNx = (dxn + ZONE - 1) / ZONE; zNz = (dzn + ZONE - 1) / ZONE;
             zFlipX = Math.abs(pp.x - maxX) < Math.abs(pp.x - minX);
@@ -1273,8 +1295,30 @@ public final class Builder {
     private int zMinX, zMinZ, zNx, zNz;
     private int zoneNow = -1;
 
+    private boolean strips, stFlipLat, stFlipAxis;
+    private int stLatMin, stLatMax, stN, stripCur = -1;
+
+    private int stripRank(BlockPos p) {
+        int lat = roadX ? p.getZ() : p.getX();
+        int k = stFlipLat ? stLatMax - lat : lat - stLatMin;
+        return Math.min(stN - 1, Math.max(0, k / 9));
+    }
+
+    /** Chuyển sang hàng i: cập nhật dòng đứng giữa hàng và chiều đi (rắn). */
+    private void setStrip(int i) {
+        stripCur = i;
+        int lo, hi;
+        if (!stFlipLat) { lo = stLatMin + 9 * i; hi = Math.min(stLatMax, lo + 8); }
+        else { hi = stLatMax - 9 * i; lo = Math.max(stLatMin, hi - 8); }
+        roadLats = new int[]{(lo + hi) / 2};
+        roadW = hi - lo + 1;
+        roadFlip = (i % 2 == 0) == stFlipAxis;
+        Planner.roadLats = roadLats;
+    }
+
     private int zoneRank(BlockPos p) {
         if (!zones) return 0;
+        if (strips) return stripRank(p);
         int zx = Math.min(zNx - 1, Math.max(0, (p.getX() - zMinX) / ZONE)), zz = Math.min(zNz - 1, Math.max(0, (p.getZ() - zMinZ) / ZONE));
         if (zFlipX) zx = zNx - 1 - zx;
         if (zFlipZ) zz = zNz - 1 - zz;
