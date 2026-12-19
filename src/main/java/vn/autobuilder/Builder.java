@@ -182,6 +182,10 @@ public final class Builder {
     public boolean printerOn;
     private int printerNext, printerPlaced, printerStatTick;
     private String printerInfo = "";
+    /** Ô chưa có cách đặt từ chỗ đứng này (khuất / chạm người...): thử lại sau vài tick, không tính lại mỗi lượt. */
+    private final Map<BlockPos, Integer> printSkip = new HashMap<>();
+    private int pInRange, pNoItem, pNoHotbar, pNoSup, pNoPlan, pFailed, pWait;
+    private String pMiss = "", pMissHot = "";
 
     public void setPrinter(MinecraftClient mc, boolean on) {
         if (on == printerOn) return;
@@ -190,13 +194,15 @@ public final class Builder {
             if (enabled) setEnabled(mc, false);
             printerOn = true;
             zones = false; road = false; strips = false;
-            recent.clear(); recentKey.clear(); fastFails.clear(); fastBanned.clear(); strictReal.clear();
+            recent.clear(); recentKey.clear(); fastFails.clear(); fastBanned.clear(); strictReal.clear(); printSkip.clear();
             lastCollectTick = -1; placedPos.clear(); cleaningUp = false; escaping = false; wandering = false; printerPlaced = 0; printerNext = 0; lookPoint = null; mover.stop(mc);
+            Spoofer.cancel();
             PrinterBridge.apply(false);                 // Printer ngoài (nếu có) tắt đi để không đặt trùng
-            Util.chat(mc, "§aPRINTER BẬT§r – tự đặt mọi block ảo trong " + String.format("%.1f", Config.printerRange)
-                    + " block quanh bạn, đúng state, đầu xoay theo từng block. Bạn tự đi tới chỗ cần xây.");
+            Util.chat(mc, "§aPRINTER BẬT§r – đứng yên, tự đặt mọi block ảo trong " + String.format("%.1f", Config.printerRange)
+                    + " block quanh bạn, đúng state (hướng nhìn ảo kiểu EasyRedstone, không cần xoay đầu hay đi). Bạn tự đi tới chỗ cần xây.");
         } else {
             printerOn = false;
+            Spoofer.cancel();
             lookPoint = null;
             mover.lockYaw = false;
             Util.chat(mc, "§cPRINTER TẮT§r (đã đặt " + printerPlaced + " block).");
@@ -212,8 +218,8 @@ public final class Builder {
         BlockPos base = BlockPos.ofFloored(eye);
         BlockPos.Mutable m = new BlockPos.Mutable();
         List<Cand> out = new ArrayList<>();
-        int inRange = 0, noSup = 0, noItem = 0;
-        Set<String> miss = new LinkedHashSet<>();
+        int inRange = 0, noSup = 0, noItem = 0, noHot = 0;
+        Set<String> miss = new LinkedHashSet<>(), missHot = new LinkedHashSet<>();
         for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++) {
             m.set(base.getX() + dx, base.getY() + dy, base.getZ() + dz);
             if (Vec3d.ofCenter(m).squaredDistanceTo(eye) > lim * lim) continue;
@@ -225,14 +231,19 @@ public final class Builder {
             if (it == Items.AIR || Util.count(mc.player, it) <= 0) {
                 noItem++;
                 if (miss.size() < 3) miss.add(it == Items.AIR ? "?" : Util.englishName(it));
+                continue;
+            }
+            if (!hotbarHas(mc.player, it)) {              // có trong túi nhưng không nằm trên hotbar: Printer chỉ đặt món đang ở hotbar
+                noHot++;
+                if (missHot.size() < 3) missHot.add(Util.englishName(it));
+                continue;
             }
             Cand c = new Cand(m.toImmutable(), StateDiff.Act.PLACE, 0);
             if (!supported(c)) { noSup++; continue; }     // luôn cần điểm tựa thật
             out.add(c);
         }
-        printerInfo = inRange == 0 ? "không có block ảo cần đặt trong tầm"
-                : inRange + " ô trong tầm" + (noItem > 0 ? " · thiếu đồ " + noItem + " (" + String.join(", ", miss) + ")" : "")
-                + (noSup > 0 ? " · chưa có điểm tựa " + noSup : "");
+        pInRange = inRange; pNoItem = noItem; pNoHotbar = noHot; pNoSup = noSup;
+        pMiss = String.join(", ", miss); pMissHot = String.join(", ", missHot);
         return out;
     }
 
@@ -243,8 +254,9 @@ public final class Builder {
         headStep(mc);
         verifyRecent(mc, sw);
         if (tick % 200 == 0) fastFails.clear();
-        if (tick >= printerNext && tick >= burstPauseUntil) {
-            int n = fastBurst(mc, sw);
+        if (printSkip.size() > 4000) printSkip.clear();
+        if (!Spoofer.busy() && tick >= printerNext && tick >= burstPauseUntil) {   // đang chờ gói mang hướng ảo đi thì chưa xếp lượt mới
+            int n = printerBurst(mc, sw);
             printerNext = tick + Math.max(0, Config.printerDelay);
             if (n > 0) lastCollectTick = -1;
         }
@@ -253,6 +265,71 @@ public final class Builder {
             printerStatTick = tick;
             Util.status(mc, "PRINTER · đã đặt " + printerPlaced + " · " + printerInfo);
         }
+    }
+
+    /**
+     * Printer đứng yên, KHÔNG cần đi hay xoay đầu: mỗi lượt chọn 1 hướng nhìn "ảo" (kiểu EasyRedstone, đi cùng gói di chuyển của game)
+     * rồi bấm đặt liền nhiều block ra đúng state với hướng đó. Block nào cần hướng khác thì lượt sau dùng hướng khác.
+     * Ô nào không đặt được thì ghi rõ lý do lên status (thiếu đồ / ngoài hotbar / chưa có tựa / không có cách đặt / server từ chối).
+     */
+    private int printerBurst(MinecraftClient mc, WorldSchematic sw) {
+        ClientPlayerEntity p = mc.player;
+        List<Cand> cands = collect(mc, sw);
+        if (cands == null) return 0;
+        Vec3d eye = p.getEyePos(), feet = Util.pos(p);
+
+        rejectScore *= 0.97;
+        int max = Math.max(1, Math.min(Config.placePerTick, Config.placePerTick - (int) rejectScore));
+        if (Config.blocksPerSecond < 60) max = Math.min(max, (int) Math.floor(Math.max(0, tokens)));
+
+        pNoPlan = 0; pFailed = 0; pWait = 0;
+        List<Cand> todo = new ArrayList<>();
+        for (Cand c : cands) {
+            if (recent.containsKey(c.pos())) { pWait++; continue; }                       // vừa đặt, đang chờ server xác nhận
+            if (fastFails.getOrDefault(c.pos(), 0) >= 4) { pFailed++; continue; }           // server từ chối nhiều lần (xóa sau mỗi 10 giây)
+            Integer sk = printSkip.get(c.pos());
+            if (sk != null && sk > tick) { pNoPlan++; continue; }
+            todo.add(c);
+        }
+        todo.sort(this::order);
+
+        int placed = 0;
+        float[] dir = null;                 // hướng ảo của lượt này (theo ô đầu tiên đặt được)
+        long t0 = System.nanoTime();
+        if (max >= 1) {
+            for (Cand c : todo) {
+                if (placed >= max || System.nanoTime() - t0 > 8_000_000L) break;
+                BlockState schem = fastItemCheck(mc, sw, c);
+                if (schem == null) continue;
+                Item item = itemOf(sw, c.pos(), schem);
+                if (!hotbarHas(p, item)) continue;
+                Planner.Plan pl = Planner.solvePlace(mc, eye, feet, c.pos(), schem, item, Set.of(),
+                        fastBanned.getOrDefault(c.pos(), Set.of()), dir);
+                if (pl == null) {
+                    if (dir == null) { printSkip.put(c.pos(), tick + 10); pNoPlan++; }   // ô đầu lượt mà không có cách nào: nghỉ 10 tick rồi thử lại
+                    continue;                                                              // còn lại: chắc chỉ khác hướng, lượt sau thử
+                }
+                if (dir == null) {
+                    dir = new float[]{pl.yaw(), pl.pitch()};
+                    Spoofer.arm(dir[0], dir[1]);
+                }
+                Spoofer.add(new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), item);
+                noteFast(c.pos(), pl);       // ghi nhớ chờ xác nhận (và cấm dùng nó làm điểm tựa cho các ô kế trong cùng lượt)
+                placed++;
+            }
+        }
+        tokens -= placed;
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(pInRange == 0 ? "không có block ảo cần đặt trong tầm" : pInRange + " ô trong tầm");
+        if (pNoItem > 0) sb.append(" · thiếu đồ ").append(pNoItem).append(" (").append(pMiss).append(")");
+        if (pNoHotbar > 0) sb.append(" · ngoài hotbar ").append(pNoHotbar).append(" (").append(pMissHot).append(")");
+        if (pNoSup > 0) sb.append(" · chưa có điểm tựa ").append(pNoSup);
+        if (pNoPlan > 0) sb.append(" · không có cách đặt ").append(pNoPlan);
+        if (pFailed > 0) sb.append(" · server từ chối ").append(pFailed);
+        if (pWait > 0) sb.append(" · chờ ").append(pWait);
+        printerInfo = sb.toString();
+        return placed;
     }
 
     private void markPlaced(BlockPos p) { if (placedPos.add(p)) placeCount++; }

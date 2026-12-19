@@ -72,8 +72,8 @@ public final class Spoofer {
         ClientPlayerEntity p = mc.player;
         if (p == null || mc.interactionManager == null) { queue.clear(); return; }
         for (Pending q : queue) {
-            if (q.item() != null) Util.selectNow(mc, q.item());
-            Util.place(mc, q.hit());
+            if (q.item() != null && !Util.selectNow(mc, q.item())) continue;   // không chọn được đúng món thì bỏ, không đặt nhầm món đang cầm
+            Util.useBlockAs(mc, q.hit(), yaw, pitch);   // client mô phỏng đúng hướng ảo như server -> block hiện đúng state ngay
         }
         queue.clear();
     }
