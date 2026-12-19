@@ -259,6 +259,9 @@ public final class Planner {
     }
 
     /** forced != null: chỉ thử đúng hướng nhìn {yaw, pitch} này (hướng server đang thấy / hướng ảo đã gắn vào gói di chuyển). */
+    /** true: dừng ngay khi có 1 mặt tựa cho ra đúng state (không so điểm hết 6 mặt). Printer bật để nhẹ CPU. */
+    public static boolean quick;
+
     public static Plan solvePlace(MinecraftClient mc, Vec3d eye, Vec3d feet, BlockPos target, BlockState want,
                                   Item item, Set<BlockPos> extra, Set<String> banned, float[] forced) {
         ClientWorld w = mc.world;
@@ -367,6 +370,7 @@ public final class Planner {
                         best = new Plan(eye, x, face, hit, usedRot[0], usedRot[1]);
                     }
                 }
+                if (quick && best != null) break;       // thứ tự DOWN, UP, ...: mặt trên của block bên dưới được thử trước
             }
         } finally {
             p.setYaw(oldYaw);

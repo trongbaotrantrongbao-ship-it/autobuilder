@@ -251,13 +251,13 @@ public final class Builder {
         if (sw == null || mc.currentScreen != null || mc.player == null) return;
         tick++;
         detectSetback(mc);
-        headStep(mc);
+        lookPoint = null; mover.lockYaw = false;      // Printer dùng hướng ảo: KHÔNG bao giờ xoay camera của bạn (xoay đầu mỗi lần đặt là nguyên nhân giật)
         verifyRecent(mc, sw);
         if (tick % 200 == 0) fastFails.clear();
         if (printSkip.size() > 4000) printSkip.clear();
         if (!Spoofer.busy() && tick >= printerNext && tick >= burstPauseUntil) {   // đang chờ gói mang hướng ảo đi thì chưa xếp lượt mới
             int n = printerBurst(mc, sw);
-            printerNext = tick + Math.max(0, Config.printerDelay);
+            printerNext = tick + Math.max(0, Config.printerDelay) + (printerIdle ? 4 : 0);
             if (n > 0) lastCollectTick = -1;
         }
         printerPlaced = placedPos.size();
@@ -279,8 +279,10 @@ public final class Builder {
         Vec3d eye = p.getEyePos(), feet = Util.pos(p);
 
         rejectScore *= 0.97;
-        int max = Math.max(1, Math.min(Config.placePerTick, Config.placePerTick - (int) rejectScore));
+        boolean calm = tick < calmUntil;       // vừa bị server kéo lại: đặt từng block một, thưa ra
+        int max = calm ? 1 : Math.max(1, Math.min(Config.placePerTick, Config.placePerTick - (int) rejectScore));
         if (Config.blocksPerSecond < 60) max = Math.min(max, (int) Math.floor(Math.max(0, tokens)));
+        int wait = pingTicks(mc);              // mạng chậm thì chờ server lâu hơn, không đặt đè lên ô đang chờ (đặt rồi bị trả lại = block chớp)
 
         pNoPlan = 0; pFailed = 0; pWait = 0;
         List<Cand> todo = new ArrayList<>();
@@ -293,32 +295,45 @@ public final class Builder {
         }
         todo.sort(this::order);
 
-        int placed = 0;
+        int placed = 0, solves = 0;
         float[] dir = null;                 // hướng ảo của lượt này (theo ô đầu tiên đặt được)
+        boolean realDir = false;            // hướng này chính là hướng nhìn thẳng tới điểm bấm (không phải hướng ảo)
         long t0 = System.nanoTime();
-        if (max >= 1) {
-            for (Cand c : todo) {
-                if (placed >= max || System.nanoTime() - t0 > 8_000_000L) break;
-                BlockState schem = fastItemCheck(mc, sw, c);
-                if (schem == null) continue;
-                Item item = itemOf(sw, c.pos(), schem);
-                if (!hotbarHas(p, item)) continue;
-                Planner.Plan pl = Planner.solvePlace(mc, eye, feet, c.pos(), schem, item, Set.of(),
-                        fastBanned.getOrDefault(c.pos(), Set.of()), dir);
-                if (pl == null) {
-                    if (dir == null) { printSkip.put(c.pos(), tick + 10); pNoPlan++; }   // ô đầu lượt mà không có cách nào: nghỉ 10 tick rồi thử lại
-                    continue;                                                              // còn lại: chắc chỉ khác hướng, lượt sau thử
+        Planner.quick = true;               // chỉ cần 1 cách đặt đúng state, không dò hết mọi mặt/hướng (nhẹ hơn nhiều trên điện thoại)
+        try {
+            if (max >= 1) {
+                for (Cand c : todo) {
+                    if (placed >= max || solves >= 10 || System.nanoTime() - t0 > 3_000_000L) break;   // mỗi lượt tối đa ~3ms: không làm khựng khung hình
+                    BlockState schem = fastItemCheck(mc, sw, c);
+                    if (schem == null) continue;
+                    Item item = itemOf(sw, c.pos(), schem);
+                    if (!hotbarHas(p, item)) continue;
+                    solves++;
+                    Planner.Plan pl = Planner.solvePlace(mc, eye, feet, c.pos(), schem, item, Set.of(),
+                            fastBanned.getOrDefault(c.pos(), Set.of()), dir);
+                    if (pl == null) {
+                        if (dir == null) { printSkip.put(c.pos(), tick + 10); pNoPlan++; }   // ô đầu lượt mà không có cách nào: nghỉ 10 tick rồi thử lại
+                        continue;                                                              // còn lại: chắc chỉ khác hướng, lượt sau thử
+                    }
+                    if (dir == null) {
+                        dir = new float[]{pl.yaw(), pl.pitch()};
+                        realDir = !Planner.isSpoofed(pl);
+                        Spoofer.arm(dir[0], dir[1]);
+                    } else if (realDir) {
+                        // hướng của lượt là hướng nhìn thật tới 1 điểm: chỉ gộp thêm ô nằm gần hướng đó (giống người chơi lướt tâm), không bắn hướng lạ
+                        float[] rr = Planner.rot(eye, pl.hit());
+                        if (Math.abs(MathHelper.wrapDegrees(rr[0] - dir[0])) > 35f || Math.abs(rr[1] - dir[1]) > 35f) continue;
+                    }
+                    Spoofer.add(new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), item);
+                    noteFast(c.pos(), pl, false, wait);   // chờ xác nhận (cấm dùng làm điểm tựa trong cùng lượt); KHÔNG xoay camera
+                    placed++;
                 }
-                if (dir == null) {
-                    dir = new float[]{pl.yaw(), pl.pitch()};
-                    Spoofer.arm(dir[0], dir[1]);
-                }
-                Spoofer.add(new BlockHitResult(pl.hit(), pl.face(), pl.clicked(), false), item);
-                noteFast(c.pos(), pl);       // ghi nhớ chờ xác nhận (và cấm dùng nó làm điểm tựa cho các ô kế trong cùng lượt)
-                placed++;
             }
+        } finally {
+            Planner.quick = false;
         }
         tokens -= placed;
+        printerIdle = placed == 0 && todo.isEmpty();     // không có việc: quét thưa ra, đỡ tốn CPU
 
         StringBuilder sb = new StringBuilder();
         sb.append(pInRange == 0 ? "không có block ảo cần đặt trong tầm" : pInRange + " ô trong tầm");
@@ -333,6 +348,18 @@ public final class Builder {
     }
 
     private void markPlaced(BlockPos p) { if (placedPos.add(p)) placeCount++; }
+
+    private int calmUntil;
+    private boolean printerIdle;
+
+    /** Độ trễ tới server (tick), để biết chờ xác nhận bao lâu mới kết luận là bị từ chối. */
+    private int pingTicks(MinecraftClient mc) {
+        try {
+            var h = mc.getNetworkHandler();
+            var e = h == null || mc.player == null ? null : h.getPlayerListEntry(mc.player.getUuid());
+            return e == null ? 0 : Math.min(20, e.getLatency() / 50);
+        } catch (Throwable t) { return 0; }
+    }
 
     /** Cập nhật dữ liệu bảng HUD (nhẹ: tính mỗi 10 tick; danh sách vật liệu mỗi 40 tick). */
     private void refreshHud(MinecraftClient mc) {
@@ -775,6 +802,7 @@ public final class Builder {
         if (sbPos != Vec3d.ZERO && d > 1.0 && d > 3 * Math.max(0.3, v.length())) {
             rejectScore += 4;
             burstPauseUntil = tick + 12;
+            calmUntil = tick + 120;                    // 6 giây sau đó đặt từng block một
             mover.stop(mc);
             stack.clear();
             recent.clear(); recentKey.clear();
@@ -1001,11 +1029,13 @@ public final class Builder {
         return false;
     }
 
-    private void noteFast(BlockPos pos, Planner.Plan pl) {
-        recent.put(pos, tick + Math.max(3, Config.ackTicks) + 2);
+    private void noteFast(BlockPos pos, Planner.Plan pl) { noteFast(pos, pl, true, 0); }
+
+    private void noteFast(BlockPos pos, Planner.Plan pl, boolean look, int extraWait) {
+        recent.put(pos, tick + Math.max(3, Config.ackTicks) + 2 + extraWait);
         recentKey.put(pos, pl.key());
         lastKey.put(pos, pl.key());
-        faceBlock(pl.hit());                       // đầu nhìn đúng điểm vừa bấm (mặt điểm tựa)
+        if (look) faceBlock(pl.hit());             // đầu nhìn đúng điểm vừa bấm (mặt điểm tựa)
         endChecked = false;
         focus = pos;
     }
@@ -1023,7 +1053,8 @@ public final class Builder {
             if (a == StateDiff.Act.DONE) { settled(pos); markPlaced(pos); continue; }
             if (a == StateDiff.Act.SKIP || a == StateDiff.Act.ADJUST || a == StateDiff.Act.WATERLOG
                     || a == StateDiff.Act.PLACE_SLAB) { fastFails.remove(pos); markPlaced(pos); continue; }
-            fastFails.merge(pos, 1, Integer::sum);
+            int ff = fastFails.merge(pos, 1, Integer::sum);
+            if (printerOn && !enabled) printSkip.put(pos, tick + 15 * ff);   // Printer: ô bị trả lại thì nghỉ lâu dần, không đặt lại liên tục (block chớp)
             if (a == StateDiff.Act.PLACE) rejectScore += 1.0;      // server từ chối -> tự giảm tốc độ đặt, đỡ bị giật
             banKey(pos, key);          // cách đặt này không ra đúng -> nhớ, không dùng lại cho ô này (kể cả đường chậm)
         }
