@@ -30,7 +30,7 @@ public class MenuScreen extends Screen {
     private static final int RED       = 0xFFFF5C5C;
     private static final int AMBER     = 0xFFFFB84D;
 
-    private static final String[] TABS = {"Điều khiển", "Tốc độ", "Kho rương", "Tùy chọn", "Phạm vi", "Vật liệu", "Printer", "Đào", "Đào·Cài đặt"};
+    private static final String[] TABS = {"Điều khiển", "Tốc độ", "Kho rương", "Tùy chọn", "Phạm vi", "Vật liệu", "Printer", "Đào", "Đào·Cài đặt", "Bắc cầu"};
 
     private static final class Hit {
         int x, y, w, h;
@@ -121,6 +121,7 @@ public class MenuScreen extends Screen {
             case 6 -> tabPrinter(c, cx, cy, cw, ch);
             case 7 -> tabDig(c, cx, cy, cw, ch);
             case 8 -> tabDigSettings(c, cx, cy, cw, ch);
+            case 9 -> tabBridge(c, cx, cy, cw, ch);
             default -> tabMaterials(c, cx, cy, cw, ch);
         }
 
@@ -274,6 +275,23 @@ public class MenuScreen extends Screen {
         } else {
             line(c, x, y, "Đứng trên tầng trên cùng của vùng rồi bấm bắt đầu. Phím tắt: Controls > AutoBuilder.", MUTED);
         }
+    }
+
+    private void tabBridge(DrawContext c, int x, int y, int w, int h) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        button(c, x, y, w, 22, Bridge.on ? "BẮC CẦU: ĐANG BẬT (bấm để tắt)" : "BẮC CẦU: TẮT (bấm để bật rồi đóng menu)", Bridge.on ? GREEN : ACCENT, true, () -> {
+            boolean was = Bridge.on;
+            Bridge.toggle(mc);
+            if (!was && Bridge.on) close();
+        });
+        y += 28;
+        slider(c, x, y, w, "Số block tối đa (0 = không giới hạn)", 0, 200, Config.bridgeMax, String.valueOf(Config.bridgeMax), v -> Config.bridgeMax = (int) Math.round(v));
+        y += 28;
+        line(c, x, y, "Đứng trên mặt đất, nhìn về hướng muốn bắc cầu, rồi bật.", TEXT); y += 12;
+        line(c, x, y, "Mod tự ngồi (sneak), đi lùi ra sát mép, đặt block vào", MUTED); y += 11;
+        line(c, x, y, "mặt bên của mép rồi đi tiếp. Không bao giờ rơi.", MUTED); y += 11;
+        line(c, x, y, "Dùng block đặc trong túi (không cát/sỏi/rương).", MUTED); y += 11;
+        line(c, x, y, "Phím tắt: Controls > AutoBuilder. Lệnh: /autobuilder bridge", MUTED);
     }
 
     private static final String[] SHAPES = {"Mặt (lưới)", "Viền", "Cả hai"};

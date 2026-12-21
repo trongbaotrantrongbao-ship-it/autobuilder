@@ -94,6 +94,8 @@ public final class Config {
     public static int digSideColor = 0x6038309A;   // ARGB
     public static int digLineColor = 0xFFE040FB;   // ARGB
 
+    public static int bridgeMax = 0;               // Bắc cầu: số block tối đa (0 = không giới hạn)
+
     // ---- /ah
     public static double maxPricePerListing = 5_000_000;
     public static double budgetFactor = 1.25; // cho phép chi vượt báo giá tối đa 25%
@@ -163,6 +165,7 @@ public final class Config {
         digMendToPct = Math.max(10, Math.min(100, digMendToPct));
         digMinHealth = Math.max(0, Math.min(19, digMinHealth));
         digShapeMode = Math.max(0, Math.min(2, digShapeMode));
+        bridgeMax = Math.max(0, Math.min(500, bridgeMax));
         swapHotbarSlot = Math.max(0, Math.min(8, swapHotbarSlot));
         reach = Math.max(2.5, Math.min(4.0, reach));
         fastRange = Math.max(1.0, Math.min(4.0, fastRange));

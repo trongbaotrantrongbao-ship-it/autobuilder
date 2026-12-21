@@ -5,5 +5,6 @@
   "key.category.autobuilder.main": "AutoBuilder",
   "key.autobuilder.dig": "Bật / tắt Đào base (cuốc 3x3)",
   "key.autobuilder.digpos": "Đào base: chọn góc 1 / góc 2 (block đang nhìn)",
-  "key.autobuilder.digreset": "Đào base: đặt tâm vùng tại chỗ đứng (Reset Position)"
+  "key.autobuilder.digreset": "Đào base: đặt tâm vùng tại chỗ đứng (Reset Position)",
+  "key.autobuilder.bridge": "Bật / tắt Bắc cầu (ngồi, đi lùi, đặt block ở mép)"
 }

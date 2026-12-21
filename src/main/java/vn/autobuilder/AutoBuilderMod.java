@@ -17,7 +17,7 @@ public class AutoBuilderMod implements ClientModInitializer {
     public static final Builder BUILDER = new Builder();
     public static final ChestManager CHESTS = new ChestManager();
 
-    private static KeyBinding menuKey, pauseKey, printerKey, digKey, digPosKey, digResetKey;
+    private static KeyBinding menuKey, pauseKey, printerKey, digKey, digPosKey, digResetKey, bridgeKey;
 
     @Override
     public void onInitializeClient() {
@@ -38,6 +38,8 @@ public class AutoBuilderMod implements ClientModInitializer {
                 "key.autobuilder.digpos", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, cat));
         digResetKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.autobuilder.digreset", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, cat));
+        bridgeKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.autobuilder.bridge", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, cat));
         FrameRenderer.register();
         AliceHud.register();
 
@@ -50,8 +52,10 @@ public class AutoBuilderMod implements ClientModInitializer {
             while (digKey.wasPressed()) Digger.toggle(mc);
             while (digPosKey.wasPressed()) Digger.selectCorner(mc);
             while (digResetKey.wasPressed()) Digger.resetPosition(mc);
+            while (bridgeKey.wasPressed()) Bridge.toggle(mc);
             Spoofer.flush(mc);
             Digger.tick(mc);
+            Bridge.tick(mc);
             BUILDER.onTick(mc);
         });
 
@@ -60,6 +64,7 @@ public class AutoBuilderMod implements ClientModInitializer {
                         .then(ClientCommandManager.literal("start").executes(c -> { toggleOn(MinecraftClient.getInstance()); return 1; }))
                         .then(ClientCommandManager.literal("pause").executes(c -> { BUILDER.setPaused(MinecraftClient.getInstance(), !BUILDER.paused); return 1; }))
                         .then(ClientCommandManager.literal("printer").executes(c -> { MinecraftClient m = MinecraftClient.getInstance(); BUILDER.setPrinter(m, !BUILDER.printerOn); return 1; }))
+                        .then(ClientCommandManager.literal("bridge").executes(c -> { Bridge.toggle(MinecraftClient.getInstance()); return 1; }))
                         .then(ClientCommandManager.literal("dig")
                                 .then(ClientCommandManager.literal("start").executes(c -> { Digger.toggle(MinecraftClient.getInstance()); return 1; }))
                                 .then(ClientCommandManager.literal("stop").executes(c -> { Digger.stop(MinecraftClient.getInstance(), "§cĐÃ DỪNG§r đào base."); return 1; }))
