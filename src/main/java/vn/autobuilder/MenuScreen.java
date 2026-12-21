@@ -30,7 +30,7 @@ public class MenuScreen extends Screen {
     private static final int RED       = 0xFFFF5C5C;
     private static final int AMBER     = 0xFFFFB84D;
 
-    private static final String[] TABS = {"Điều khiển", "Tốc độ", "Kho rương", "Tùy chọn", "Phạm vi", "Vật liệu", "Printer"};
+    private static final String[] TABS = {"Điều khiển", "Tốc độ", "Kho rương", "Tùy chọn", "Phạm vi", "Vật liệu", "Printer", "Đào", "Đào·Cài đặt"};
 
     private static final class Hit {
         int x, y, w, h;
@@ -119,6 +119,8 @@ public class MenuScreen extends Screen {
             case 3 -> tabOptions(c, cx, cy, cw, ch);
             case 4 -> tabRange(c, cx, cy, cw, ch);
             case 6 -> tabPrinter(c, cx, cy, cw, ch);
+            case 7 -> tabDig(c, cx, cy, cw, ch);
+            case 8 -> tabDigSettings(c, cx, cy, cw, ch);
             default -> tabMaterials(c, cx, cy, cw, ch);
         }
 
@@ -228,6 +230,76 @@ public class MenuScreen extends Screen {
         line(c, x, y, "Hopper Force Facing: luôn đúng hướng (đặt đúng 100% state).", MUTED); y += 12;
         line(c, x, y, "Luôn cần điểm tựa thật, không xuyên tường, tầm ≤ 4 block.", MUTED); y += 12;
         line(c, x, y, "Bật Printer thì tự tắt Auto Build và Printer ngoài (tránh đặt trùng).", MUTED);
+    }
+
+    // ----------------------------------------------------------------- tab Đào
+    private void tabDig(DrawContext c, int x, int y, int w, int h) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (Digger.on) {
+            button(c, x, y, w, 22, "DỪNG ĐÀO", RED, true, () -> Digger.stop(mc, "§cĐÃ DỪNG§r đào base."));
+        } else {
+            button(c, x, y, w, 22, "BẮT ĐẦU ĐÀO BASE", GREEN, true, () -> {
+                String err = Digger.start(mc);
+                if (err != null) toast(err); else close();
+            });
+        }
+        y += 28;
+        int bw = (w - 8) / 2;
+        button(c, x, y, w, 16, "Vùng: " + (Config.digUseCorners ? "HAI GÓC (như Excavator)" : "KÍCH THƯỚC QUANH NGƯỜI (như BaseDigger++)") + "  (đổi)", PANEL_HI, true,
+                () -> Config.digUseCorners = !Config.digUseCorners);
+        y += 20;
+        if (Config.digUseCorners) {
+            button(c, x, y, bw, 18, "Góc 1: block đang nhìn", ACCENT, true, () -> Digger.setCorner(mc, 1));
+            button(c, x + bw + 8, y, bw, 18, "Góc 2: block đang nhìn", ACCENT, true, () -> Digger.setCorner(mc, 2));
+            y += 22;
+            line(c, x, y, "Góc 1: " + (Config.digHasC1 ? Config.digC1X + " " + Config.digC1Y + " " + Config.digC1Z : "chưa chọn"), MUTED); y += 11;
+            line(c, x, y, "Góc 2: " + (Config.digHasC2 ? Config.digC2X + " " + Config.digC2Y + " " + Config.digC2Z : "chưa chọn"), MUTED); y += 14;
+            button(c, x, y, w, 16, "Xóa 2 góc", AMBER, true, () -> Digger.clearCorners(mc));
+            y += 20;
+        } else {
+            slider(c, x, y, w, "Size X", 3, 128, Config.digSizeX, String.valueOf(Config.digSizeX), v -> Config.digSizeX = (int) Math.round(v)); y += 22;
+            slider(c, x, y, w, "Size Y (số tầng)", 1, 100, Config.digSizeY, String.valueOf(Config.digSizeY), v -> Config.digSizeY = (int) Math.round(v)); y += 22;
+            slider(c, x, y, w, "Size Z", 3, 128, Config.digSizeZ, String.valueOf(Config.digSizeZ), v -> Config.digSizeZ = (int) Math.round(v)); y += 24;
+            button(c, x, y, bw, 18, "Reset Position", ACCENT, true, () -> Digger.resetPosition(mc));
+            button(c, x + bw + 8, y, bw, 18, "Reset Clear", AMBER, true, () -> { Digger.resetClear(mc); toast("Đã xóa tiến độ"); });
+            y += 22;
+        }
+        int[] r = Digger.activeBox() != null ? Digger.activeBox() : Digger.regionFromConfig(mc);
+        if (r != null) line(c, x, y, "Vùng: " + (r[3] - r[0] + 1) + " × " + (r[4] - r[1] + 1) + " × " + (r[5] - r[2] + 1) + "   Y " + r[4] + " → " + r[1], TEXT);
+        else line(c, x, y, "Chưa có vùng đào.", AMBER);
+        y += 12;
+        if (Digger.on || Digger.phase() == Digger.Phase.DONE) {
+            line(c, x, y, Digger.phaseText() + " · Y=" + Digger.hudLayer() + " · còn " + Digger.remainingBlocks() + " block", GREEN); y += 11;
+            if (!Digger.why().isEmpty()) line(c, x, y, textRenderer.trimToWidth("Lý do: " + Digger.why(), w), AMBER);
+        } else {
+            line(c, x, y, "Đứng trên tầng trên cùng của vùng rồi bấm bắt đầu. Phím tắt: Controls > AutoBuilder.", MUTED);
+        }
+    }
+
+    private static final String[] SHAPES = {"Mặt (lưới)", "Viền", "Cả hai"};
+    private static final int[] LINE_COLORS = {0xFFE040FB, 0xFF00E5FF, 0xFF30D158, 0xFFFFD60A, 0xFFFF5C5C, 0xFFFFFFFF};
+
+    private void tabDigSettings(DrawContext c, int x, int y, int w, int h) {
+        String[] tool = {"Tự nhận", "Ép 3x3", "Ép 1x1"};
+        button(c, x, y, w, 16, "Cuốc: " + tool[Config.digToolMode] + "  (đổi)", PANEL_HI, true, () -> Config.digToolMode = (Config.digToolMode + 1) % 3);
+        y += 20;
+        slider(c, x, y, w, "Được đào quá vùng tối đa", 0, 1, Config.digOvershoot, Config.digOvershoot + " block", v -> Config.digOvershoot = (int) Math.round(v)); y += 24;
+        slider(c, x, y, w, "Độ bền tối thiểu (dừng để sửa / đổi cúp)", 0, 200, Config.digDurability, String.valueOf(Config.digDurability), v -> Config.digDurability = (int) Math.round(v)); y += 24;
+        toggle(c, x, y, w, "Tự sửa cúp bằng chai EXP (Mending)", Config.digMend, v -> Config.digMend = v); y += 18;
+        toggle(c, x, y, w, "Sửa cả cúp không có Mending", Config.digMendForce, v -> Config.digMendForce = v); y += 18;
+        toggle(c, x, y, w, "Auto Eat (tự ăn)", Config.autoEat, v -> Config.autoEat = v); y += 18;
+        toggle(c, x, y, w, "Handle Gravel (chờ cát/sỏi rồi quét lại)", Config.digGravel, v -> Config.digGravel = v); y += 18;
+        toggle(c, x, y, w, "Không phá rương / lò / redstone", Config.digProtect, v -> Config.digProtect = v); y += 18;
+        toggle(c, x, y, w, "Chat Feedback", Config.digChat, v -> Config.digChat = v); y += 18;
+        toggle(c, x, y, w, "Render Box (vẽ hộp vùng đào)", Config.digRenderBox, v -> Config.digRenderBox = v); y += 20;
+        int bw = (w - 8) / 2;
+        button(c, x, y, bw, 16, "Shape: " + SHAPES[Config.digShapeMode], PANEL_HI, true, () -> Config.digShapeMode = (Config.digShapeMode + 1) % 3);
+        button(c, x + bw + 8, y, bw, 16, "Màu viền (đổi)", Config.digLineColor, true, () -> {
+            int i = 0;
+            for (int k = 0; k < LINE_COLORS.length; k++) if (LINE_COLORS[k] == Config.digLineColor) i = k;
+            Config.digLineColor = LINE_COLORS[(i + 1) % LINE_COLORS.length];
+            Config.digSideColor = (Config.digLineColor & 0xFFFFFF) | 0x60000000;
+        });
     }
 
     // ----------------------------------------------------------------- tab Tùy chọn

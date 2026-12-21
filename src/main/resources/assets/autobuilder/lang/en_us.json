@@ -2,5 +2,8 @@
   "key.autobuilder.menu": "Mở menu ALICE AutoBuild Plus",
   "key.autobuilder.printer": "Bật / tắt Printer (tự đặt block trong tầm)",
   "key.autobuilder.pause": "Tạm dừng / tiếp tục xây",
-  "key.category.autobuilder.main": "AutoBuilder"
+  "key.category.autobuilder.main": "AutoBuilder",
+  "key.autobuilder.dig": "Bật / tắt Đào base (cuốc 3x3)",
+  "key.autobuilder.digpos": "Đào base: chọn góc 1 / góc 2 (block đang nhìn)",
+  "key.autobuilder.digreset": "Đào base: đặt tâm vùng tại chỗ đứng (Reset Position)"
 }

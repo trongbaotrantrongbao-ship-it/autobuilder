@@ -598,7 +598,7 @@ public final class Builder {
         chestWasBusy = cb;
 
         if (printerOn && !enabled) { printerTick(mc, sw); return; }
-        if (!enabled) { AutoEat.reset(mc); return; }
+        if (!enabled) { if (!Digger.on) AutoEat.reset(mc); return; }
         if (paused) { mover.stop(mc); lastProgress = tick; return; }
         if (buyer.busy() || cb) { mover.stop(mc); lastProgress = tick; return; }
         if (restockItem != null && mc.currentScreen == null) { mover.stop(mc); tick++; lastProgress = tick; restockStep(mc); return; }

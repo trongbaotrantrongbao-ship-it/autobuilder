@@ -69,6 +69,31 @@ public final class Config {
     public static double reach = 4.0;          // tối đa 4 block (không đặt xa hơn)
     public static int swapHotbarSlot = 8;
 
+
+    // ---- Đào base (Auto Base Mining): cuốc 3x3, từ tầng trên xuống tầng dưới
+    public static boolean digUseCorners = false;   // true: vùng = 2 góc chọn tay (như Excavator); false: kích thước quanh người (như BaseDigger++)
+    public static boolean digHasC1 = false, digHasC2 = false;
+    public static int digC1X, digC1Y, digC1Z, digC2X, digC2Y, digC2Z;
+    public static int digSizeX = 60, digSizeY = 35, digSizeZ = 60;
+    public static boolean digHasCenter = false;    // đã "đặt vị trí" tâm vùng (Reset Position); false = vùng đi theo người chơi
+    public static int digCenterX, digCenterZ, digTopY;
+    public static int digToolMode = 0;             // 0 tự nhận, 1 ép cuốc 3x3, 2 ép đào từng block (1x1)
+    public static int digOvershoot = 1;            // tối đa được đào lố ra ngoài vùng bao nhiêu block (0 hoặc 1)
+    public static double digReach = 4.0;           // tầm với khi đào (tối đa 4)
+    public static int digMinPitch = 30;            // góc cúi tối thiểu (độ) khi cuốc 3x3: đứng gần, nhìn xuống để mặt phẳng 3x3 nằm ngang
+    public static int digDurability = 30;          // độ bền còn lại <= số này thì dừng đào để sửa / đổi cúp
+    public static boolean digMend = true;          // tự sửa cúp bằng chai EXP (cúp ở tay trái, ném chai xuống chân)
+    public static boolean digMendForce = false;    // sửa cả khi cúp không có Mending (server tùy biến)
+    public static int digMendToPct = 100;          // sửa tới bao nhiêu % độ bền
+    public static boolean digGravel = true;        // xử lý cát / sỏi rơi: chờ ổn định rồi kiểm tra lại tầng
+    public static boolean digProtect = true;       // không phá rương / lò / redstone: bỏ ô 3x3 có chúng
+    public static int digMinHealth = 8;            // máu <= số này thì tạm dừng đào
+    public static boolean digChat = true;          // Chat Feedback của module đào
+    public static boolean digRenderBox = true;     // vẽ hộp vùng đào
+    public static int digShapeMode = 2;            // 0 mặt, 1 viền, 2 cả hai
+    public static int digSideColor = 0x6038309A;   // ARGB
+    public static int digLineColor = 0xFFE040FB;   // ARGB
+
     // ---- /ah
     public static double maxPricePerListing = 5_000_000;
     public static double budgetFactor = 1.25; // cho phép chi vượt báo giá tối đa 25%
@@ -127,6 +152,17 @@ public final class Config {
         placePerTick = 9;
         blocksPerSecond = 60;
         scanMsPerTick = 90;
+        digSizeX = Math.max(3, Math.min(128, digSizeX));
+        digSizeZ = Math.max(3, Math.min(128, digSizeZ));
+        digSizeY = Math.max(1, Math.min(100, digSizeY));
+        digToolMode = Math.max(0, Math.min(2, digToolMode));
+        digOvershoot = Math.max(0, Math.min(1, digOvershoot));
+        digReach = Math.max(2.0, Math.min(4.0, digReach));
+        digMinPitch = Math.max(10, Math.min(70, digMinPitch));
+        digDurability = Math.max(0, Math.min(500, digDurability));
+        digMendToPct = Math.max(10, Math.min(100, digMendToPct));
+        digMinHealth = Math.max(0, Math.min(19, digMinHealth));
+        digShapeMode = Math.max(0, Math.min(2, digShapeMode));
         swapHotbarSlot = Math.max(0, Math.min(8, swapHotbarSlot));
         reach = Math.max(2.5, Math.min(4.0, reach));
         fastRange = Math.max(1.0, Math.min(4.0, fastRange));

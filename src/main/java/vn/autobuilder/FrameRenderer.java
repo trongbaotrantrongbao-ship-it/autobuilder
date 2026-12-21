@@ -21,7 +21,8 @@ public final class FrameRenderer {
         if (mc.player == null || mc.world == null) return;
         boolean menu = mc.currentScreen instanceof MenuScreen;
         boolean frame = Config.showFrame || menu;
-        if (!frame && !Config.showWrong) return;
+        int[] dbox = Config.digRenderBox ? (Digger.activeBox() != null ? Digger.activeBox() : Digger.regionFromConfig(mc)) : null;
+        if (!frame && !Config.showWrong && dbox == null) return;
 
         Vec3d cam = mc.gameRenderer.getCamera().getCameraPos();
         VertexConsumer vc = ctx.consumers().getBuffer(RenderLayers.lines());
@@ -41,6 +42,7 @@ public final class FrameRenderer {
                 }
             }
         }
+        if (dbox != null) digBox(vc, e, cam, dbox);
         if (!frame) return;
 
         int[] b = Region.bounds(mc);
@@ -53,6 +55,27 @@ public final class FrameRenderer {
         BlockPos f = AutoBuilderMod.BUILDER.focus;
         if (f != null && AutoBuilderMod.BUILDER.isEnabled()) {
             box(vc, e, cam, f.getX(), f.getY(), f.getZ(), f.getX() + 1, f.getY() + 1, f.getZ() + 1, 0xFF30D158, 3f);
+        }
+    }
+
+    /** Hộp vùng đào: viền = cạnh hộp; mặt = lưới trên mặt tầng đang đào + 4 mặt bên (thưa). Ô cuốc hiện tại tô xanh. */
+    private static void digBox(VertexConsumer vc, MatrixStack.Entry e, Vec3d cam, int[] b) {
+        int mode = Config.digShapeMode;
+        int lc = Config.digLineColor, sc = Config.digSideColor | 0xFF000000;
+        int sideA = (Config.digSideColor >>> 24) == 0 ? 0x66000000 : (Config.digSideColor & 0xFF000000);
+        sc = (sideA & 0xFF000000) | (Config.digSideColor & 0xFFFFFF);
+        if (mode != 0) box(vc, e, cam, b[0], b[1], b[2], b[3] + 1, b[4] + 1, b[5] + 1, lc, 2.5f);
+        if (mode != 1) {
+            int ly = Digger.on ? Digger.hudLayer() : b[4];
+            double y = ly + 1.0;
+            int step = Math.max(1, Math.max(b[3] - b[0], b[5] - b[2]) / 60);
+            for (int x = b[0]; x <= b[3] + 1; x += step) line(vc, e, cam, x, y, b[2], x, y, b[5] + 1, sc, 1f);
+            for (int z = b[2]; z <= b[5] + 1; z += step) line(vc, e, cam, b[0], y, z, b[3] + 1, y, z, sc, 1f);
+        }
+        BlockPos cp = Digger.currentPatch();
+        if (cp != null) {
+            int r = Digger.threeByThree() ? 1 : 0;
+            box(vc, e, cam, cp.getX() - r, cp.getY(), cp.getZ() - r, cp.getX() + r + 1, cp.getY() + 1, cp.getZ() + r + 1, 0xFF30D158, 3f);
         }
     }
 

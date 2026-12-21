@@ -25,6 +25,7 @@ public final class AliceHud {
     public static void render(DrawContext c) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (!Config.showHud || mc.player == null || mc.options.hudHidden || mc.currentScreen instanceof MenuScreen) return;
+        if (Digger.hudVisible()) { renderDig(c, mc); return; }
         Builder.HudData h = AutoBuilderMod.BUILDER.hud;
         if (!h.visible) return;
         var tr = mc.textRenderer;
@@ -82,6 +83,43 @@ public final class AliceHud {
                 cy += 22;
             }
         }
+    }
+
+    private static void renderDig(DrawContext c, MinecraftClient mc) {
+        var tr = mc.textRenderer;
+        int x = 4, y = 4, w = 214, ph = 152;
+        c.fill(x - 1, y - 1, x + w + 1, y + ph + 1, BORDER);
+        c.fill(x, y, x + w, y + ph, BG);
+        c.drawTextWithShadow(tr, "ALICE", x + 6, y + 5, PURPLE);
+        c.drawTextWithShadow(tr, "ĐÀO BASE 3x3", x + 6 + tr.getWidth("ALICE "), y + 5, TEXT);
+        String ph0 = Digger.phaseText();
+        boolean done = Digger.phase() == Digger.Phase.DONE;
+        c.drawTextWithShadow(tr, ph0, x + w - 6 - tr.getWidth(ph0), y + 5, done ? GREEN : Digger.on ? AMBER : MUTED);
+        int cy = y + 18;
+        int[] b = Digger.activeBox();
+        if (b != null) c.drawTextWithShadow(tr, "Vùng " + (b[3] - b[0] + 1) + "×" + (b[4] - b[1] + 1) + "×" + (b[5] - b[2] + 1) + "  ·  Cuốc " + Digger.toolText(), x + 6, cy, MUTED);
+        cy += 11;
+        c.drawTextWithShadow(tr, "Tầng Y=" + Digger.hudLayer() + "  (" + Math.min(Digger.layersTotal(), Digger.layersDone() + 1) + "/" + Digger.layersTotal() + ")", x + 6, cy, TEXT); cy += 13;
+        int total = Digger.totalBlocks(), left = Digger.remainingBlocks(), doneN = Math.max(0, total - left);
+        int pct = total <= 0 ? 0 : (int) Math.min(100, doneN * 100L / total);
+        c.drawTextWithShadow(tr, "Tiến độ", x + 6, cy, TEXT);
+        String t1 = num(doneN) + "/" + num(total) + " · " + pct + "%";
+        c.drawTextWithShadow(tr, t1, x + w - 6 - tr.getWidth(t1), cy, pct >= 100 ? GREEN : TEXT); cy += 10;
+        bar(c, x + 6, cy, w - 12, total <= 0 ? 0 : doneN / (double) total, pct >= 100 ? GREEN : BLUE); cy += 10;
+        c.drawTextWithShadow(tr, "Còn lại: " + num(left) + " block  (tầng này " + num(Digger.layerRemaining()) + ")", x + 6, cy, left == 0 ? GREEN : TEXT); cy += 11;
+        var inv = mc.player.getInventory();
+        var held = inv.getMainStacks().get(inv.getSelectedSlot());
+        String tool = Mender.isPick(held) && held.isDamageable() ? "Cúp: còn " + (held.getMaxDamage() - held.getDamage()) + "/" + held.getMaxDamage() : "Cúp: -";
+        boolean low = Mender.isPick(held) && Mender.remaining(held) <= Config.digDurability * 3;
+        c.drawTextWithShadow(tr, tool, x + 6, cy, low ? AMBER : MUTED);
+        String bt = "EXP: " + Mender.bottleCount(mc.player);
+        c.drawTextWithShadow(tr, bt, x + w - 6 - tr.getWidth(bt), cy, MUTED); cy += 11;
+        String ms = Mender.active() ? Mender.status() : (Config.digMend ? "sẵn sàng" : "TẮT");
+        c.drawTextWithShadow(tr, "Tự sửa: " + ms + "  ·  Tự ăn: " + AutoEat.status(), x + 6, cy, Mender.active() ? AMBER : MUTED); cy += 11;
+        c.drawTextWithShadow(tr, String.format("Tốc độ: %.1f block/giây  ·  FPS: %d", Digger.blocksPerSecond(), mc.getCurrentFps()), x + 6, cy, MUTED); cy += 11;
+        if (Digger.skippedCount() > 0) { c.drawTextWithShadow(tr, "Bỏ qua: " + Digger.skippedCount() + " block", x + 6, cy, AMBER); cy += 11; }
+        String why = Digger.why().isEmpty() ? "Lý do: -" : "Lý do: " + tr.trimToWidth(Digger.why(), w - 12 - tr.getWidth("Lý do: "));
+        c.drawTextWithShadow(tr, why, x + 6, cy, Digger.why().isEmpty() ? MUTED : AMBER);
     }
 
     private AliceHud() {}
