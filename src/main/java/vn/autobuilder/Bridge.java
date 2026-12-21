@@ -71,6 +71,11 @@ public final class Bridge {
         mc.options.rightKey.setPressed(false);
     }
 
+    private static boolean free(ClientWorld w, BlockPos pos) {
+        BlockState s = w.getBlockState(pos);
+        return s.isAir() || !s.getFluidState().isEmpty();
+    }
+
     private static boolean usable(MinecraftClient mc, ItemStack s) {
         if (s.isEmpty() || !(s.getItem() instanceof BlockItem bi)) return false;
         BlockState st = bi.getBlock().getDefaultState();
@@ -120,7 +125,7 @@ public final class Bridge {
             return;
         }
 
-        boolean needPlace = w.getBlockState(next).isReplaceable();
+        boolean needPlace = free(w, next);
         float pitch = 80f;
         boolean canPlace = false;
         Vec3d pt = null;
@@ -157,7 +162,7 @@ public final class Bridge {
         mc.options.backKey.setPressed(back);
 
         if (pending != null) {
-            if (!w.getBlockState(pending).isReplaceable()) { placed++; pending = null; fails = 0; cd = 1; }
+            if (!free(w, pending)) { placed++; pending = null; fails = 0; cd = 1; }
             else if (--waitVerify <= 0) {
                 pending = null;
                 if (++fails >= 6) { stop(mc, "§eServer không cho đặt block (đã thử " + fails + " lần) – dừng."); return; }
