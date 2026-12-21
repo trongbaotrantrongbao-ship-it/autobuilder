@@ -10,6 +10,9 @@
   "entrypoints": {
     "client": ["vn.autobuilder.AutoBuilderMod"]
   },
+  "jars": [
+    { "file": "META-INF/jars/baritone-embedded.jar" }
+  ],
   "depends": {
     "fabricloader": ">=0.15.0",
     "minecraft": "~1.21.11",

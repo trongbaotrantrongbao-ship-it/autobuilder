@@ -51,7 +51,7 @@ public class AutoBuilderMod implements ClientModInitializer {
             while (printerKey.wasPressed()) BUILDER.setPrinter(mc, !BUILDER.printerOn);
             while (digKey.wasPressed()) Digger.toggle(mc);
             while (digPosKey.wasPressed()) Digger.selectCorner(mc);
-            while (digResetKey.wasPressed()) Digger.resetPosition(mc);
+            while (digResetKey.wasPressed()) Digger.clearCorners(mc);
             while (bridgeKey.wasPressed()) Bridge.toggle(mc);
             Spoofer.flush(mc);
             Digger.tick(mc);
@@ -71,7 +71,6 @@ public class AutoBuilderMod implements ClientModInitializer {
                                 .then(ClientCommandManager.literal("pos").executes(c -> { Digger.selectCorner(MinecraftClient.getInstance()); return 1; }))
                                 .then(ClientCommandManager.literal("pos1").executes(c -> { Digger.setCorner(MinecraftClient.getInstance(), 1); return 1; }))
                                 .then(ClientCommandManager.literal("pos2").executes(c -> { Digger.setCorner(MinecraftClient.getInstance(), 2); return 1; }))
-                                .then(ClientCommandManager.literal("here").executes(c -> { Digger.resetPosition(MinecraftClient.getInstance()); return 1; }))
                                 .then(ClientCommandManager.literal("corners").executes(c -> { Digger.clearCorners(MinecraftClient.getInstance()); return 1; }))
                                 .then(ClientCommandManager.literal("reset").executes(c -> { Digger.resetClear(MinecraftClient.getInstance()); return 1; })))
                         .then(ClientCommandManager.literal("stop").executes(c -> { BUILDER.setEnabled(MinecraftClient.getInstance(), false); return 1; }))

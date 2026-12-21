@@ -26,6 +26,14 @@ processResources {
     filesMatching("fabric.mod.json") { expand "version": project.version }
 }
 
+// Nhúng sẵn Baritone (jar-in-jar) để người dùng chỉ cần 1 file mod
+jar {
+    from('libs/baritone.jar') {
+        into 'META-INF/jars'
+        rename { 'baritone-embedded.jar' }
+    }
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = "UTF-8"
     options.release = 21

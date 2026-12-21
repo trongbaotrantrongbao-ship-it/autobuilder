@@ -28,6 +28,7 @@ import java.util.*;
  * mặt phẳng NGANG 3x3 (1 tầng). Các ô 3x3 xếp kín tầng (chồng nhau khi cần, không lố ra ngoài vùng) và đi theo hình rắn;
  * mỗi ô được đào từ chỗ đứng trên block CHƯA đào của ô kế bên. Ô cuối cùng của tầng đào ngay dưới chân rồi rơi xuống
  * tầng kế. Sau mỗi lần đào luôn kiểm tra lại block trong thế giới (không tin dự đoán của client).
+ * Đi tới chỗ đứng (và bắc cầu nếu thiếu nền) bằng Baritone đã nhúng sẵn; thiếu Baritone thì dùng đường BFS cũ.
  * Không đào: rương/lò/redstone (ô 3x3 có chúng bị bỏ), block cạnh nước/lava, block không phá được.
  */
 public final class Digger {
@@ -56,7 +57,8 @@ public final class Digger {
     private static BlockPos curC;
     private static Stand stand;
     private static List<BlockPos> snap = List.of();
-    private static boolean approach;
+    private static boolean approach, useB, bConf, fineMove;
+    private static int bTries;
     private static int phaseTicks, aimTicks, breakTicks, verifyTicks, settleTicks, tick, noStand, resumeAt;
     private static float aimYaw, aimPitch;
     private static final Mover mover = new Mover();
@@ -94,7 +96,7 @@ public final class Digger {
     public static BlockPos currentPatch() { return on && (phase == Phase.AIM || phase == Phase.BREAK || phase == Phase.VERIFY) ? curC : null; }
     public static boolean threeByThree() { return effectiveThree(); }
     public static String toolText() {
-        return Config.digToolMode == 1 ? "3x3 (ép)" : Config.digToolMode == 2 ? "1x1 (ép)" : (autoThree ? "3x3 (tự nhận)" : "1x1 (tự nhận)");
+        return autoThree ? "3x3 (tự nhận)" : "1x1 (tự nhận)";
     }
     public static long elapsedSeconds() { return on ? (System.currentTimeMillis() - startMs) / 1000 : 0; }
 
@@ -117,21 +119,10 @@ public final class Digger {
     public static int[] regionFromConfig(MinecraftClient mc) {
         if (mc.player == null || mc.world == null) return null;
         int bottom = mc.world.getBottomY(), top = bottom + mc.world.getHeight() - 1;
-        int ax, ay, az, bx, by, bz;
-        if (Config.digUseCorners) {
-            if (!(Config.digHasC1 && Config.digHasC2)) return null;
-            ax = Math.min(Config.digC1X, Config.digC2X); bx = Math.max(Config.digC1X, Config.digC2X);
-            ay = Math.min(Config.digC1Y, Config.digC2Y); by = Math.max(Config.digC1Y, Config.digC2Y);
-            az = Math.min(Config.digC1Z, Config.digC2Z); bz = Math.max(Config.digC1Z, Config.digC2Z);
-        } else {
-            BlockPos pp = mc.player.getBlockPos();
-            int cx = Config.digHasCenter ? Config.digCenterX : pp.getX();
-            int cz = Config.digHasCenter ? Config.digCenterZ : pp.getZ();
-            int topY = Config.digHasCenter ? Config.digTopY : pp.getY() - 1;
-            ax = cx - Config.digSizeX / 2; bx = ax + Config.digSizeX - 1;
-            az = cz - Config.digSizeZ / 2; bz = az + Config.digSizeZ - 1;
-            by = topY; ay = topY - Config.digSizeY + 1;
-        }
+        if (!(Config.digHasC1 && Config.digHasC2)) return null;
+        int ax = Math.min(Config.digC1X, Config.digC2X), bx = Math.max(Config.digC1X, Config.digC2X);
+        int ay = Math.min(Config.digC1Y, Config.digC2Y), by = Math.max(Config.digC1Y, Config.digC2Y);
+        int az = Math.min(Config.digC1Z, Config.digC2Z), bz = Math.max(Config.digC1Z, Config.digC2Z);
         ay = Math.max(bottom, ay);
         by = Math.min(top, by);
         if (ay > by) return null;
@@ -167,7 +158,6 @@ public final class Digger {
         } else {
             Config.digC2X = p.getX(); Config.digC2Y = p.getY(); Config.digC2Z = p.getZ();
             Config.digHasC2 = true;
-            Config.digUseCorners = true;
             int[] b = regionFromConfig(mc);
             say(mc, "Góc 2: §b" + p.getX() + " " + p.getY() + " " + p.getZ() + "§r"
                     + (b == null ? "" : " – vùng " + (b[3] - b[0] + 1) + "×" + (b[4] - b[1] + 1) + "×" + (b[5] - b[2] + 1) + " (X×Y×Z)."));
@@ -182,44 +172,28 @@ public final class Digger {
         if (p == null) p = mc.player.getBlockPos().down();
         if (which == 1) { Config.digC1X = p.getX(); Config.digC1Y = p.getY(); Config.digC1Z = p.getZ(); Config.digHasC1 = true; }
         else { Config.digC2X = p.getX(); Config.digC2Y = p.getY(); Config.digC2Z = p.getZ(); Config.digHasC2 = true; }
-        if (Config.digHasC1 && Config.digHasC2) Config.digUseCorners = true;
         Config.save();
         say(mc, "Góc " + which + ": §b" + p.getX() + " " + p.getY() + " " + p.getZ());
     }
 
     public static void clearCorners(MinecraftClient mc) {
         Config.digHasC1 = Config.digHasC2 = false;
-        Config.digUseCorners = false;
         Config.save();
-        say(mc, "Đã xóa vùng 2 góc – dùng kích thước quanh người.");
-    }
-
-    /** "Reset Position": đặt tâm vùng (kích thước X/Y/Z) tại chỗ đang đứng; tầng trên cùng = block dưới chân. */
-    public static void resetPosition(MinecraftClient mc) {
-        if (mc.player == null) return;
-        BlockPos pp = mc.player.getBlockPos();
-        Config.digHasCenter = true;
-        Config.digCenterX = pp.getX(); Config.digCenterZ = pp.getZ(); Config.digTopY = pp.getY() - 1;
-        Config.digUseCorners = false;
-        Config.save();
-        say(mc, "Đã đặt tâm vùng tại §b" + pp.getX() + " " + (pp.getY() - 1) + " " + pp.getZ() + "§r (tầng trên cùng = block dưới chân).");
+        say(mc, "Đã xóa 2 góc – chọn lại góc 1 và góc 2.");
     }
 
     /** "Reset Clear": xóa tiến độ / thống kê, trả vùng về chế độ đi theo người chơi. */
     public static void resetClear(MinecraftClient mc) {
         if (on) stop(mc, "Đã dừng để xóa tiến độ.");
-        Config.digHasCenter = false;
         rem.clear(); skipped.clear(); plan.clear(); layerCount = null;
         totalStart = doneBlocks = breaks = 0; belowTotal = 0; skippedTotal = 0; doneShow = 0;
         phase = Phase.OFF;
         autoThree = true; toolKnown = false; adBreaks = adExpected = adCleared = 0;
         Config.save();
-        say(mc, "Đã xóa tiến độ và vị trí vùng.");
+        say(mc, "Đã xóa tiến độ (giữ nguyên 2 góc).");
     }
 
-    private static boolean effectiveThree() {
-        return Config.digToolMode == 1 || (Config.digToolMode == 0 && autoThree);
-    }
+    private static boolean effectiveThree() { return autoThree; }
 
     public static String start(MinecraftClient mc) {
         ClientPlayerEntity p = mc.player;
@@ -228,11 +202,7 @@ public final class Digger {
         if (on) return null;
         Builder b = AutoBuilderMod.BUILDER;
         if (b.isEnabled() || b.printerOn) return "Hãy tắt Auto Build / Printer trước khi đào.";
-        if (Config.digUseCorners && !(Config.digHasC1 && Config.digHasC2)) return "Chưa chọn đủ 2 góc (bấm phím Chọn góc hoặc nút trong menu).";
-        if (!Config.digHasCenter && !Config.digUseCorners) {      // chốt tâm vùng tại chỗ đứng để vùng không trôi theo người
-            BlockPos pp = p.getBlockPos();
-            Config.digHasCenter = true; Config.digCenterX = pp.getX(); Config.digCenterZ = pp.getZ(); Config.digTopY = pp.getY() - 1;
-        }
+        if (!(Config.digHasC1 && Config.digHasC2)) return "Chưa chọn đủ 2 góc (nhìn vào block rồi bấm phím Chọn góc, hoặc nút trong menu).";
         int[] r = regionFromConfig(mc);
         if (r == null) return "Vùng đào không hợp lệ.";
         long vol = (long) (r[3] - r[0] + 1) * (r[4] - r[1] + 1) * (r[5] - r[2] + 1);
@@ -242,7 +212,9 @@ public final class Digger {
         }
         double dx = Math.max(Math.max(r[0] - p.getX(), p.getX() - (r[3] + 1)), 0);
         double dz = Math.max(Math.max(r[2] - p.getZ(), p.getZ() - (r[5] + 1)), 0);
-        if (Math.max(dx, dz) > 14) return "Bạn đứng quá xa vùng đào (>14 block). Hãy đi tới gần mép vùng, trên tầng trên cùng.";
+        useB = Config.digBaritone && BaritoneLink.available() && BaritoneLink.configure(Config.digBridge);
+        bConf = useB;
+        if (!useB && Math.max(dx, dz) > 14) return "Bạn đứng quá xa vùng đào (>14 block) và không có Baritone. Hãy đi tới gần mép vùng.";
         if (findPick(p, false) < 0) return "Trong túi không có cúp.";
         ItemStack held = p.getInventory().getMainStacks().get(p.getInventory().getSelectedSlot());
         prefPick = Mender.isPick(held) ? held.getItem() : null;
@@ -255,15 +227,16 @@ public final class Digger {
         skippedTotal = skipProtected = skipLiquid = skipOther = 0;
         doneBlocks = breaks = 0; adBreaks = adExpected = adCleared = 0; toolKnown = false; autoThree = true;
         bps = 0; rate.clear(); lastPct = -1; doneShow = 0; why = ""; replans = 0; noStand = 0; resumeAt = 0;
-        approach = false; curC = null; stand = null; wasMending = wasEating = lowHp = false;
+        approach = false; fineMove = false; bTries = 0; curC = null; stand = null; wasMending = wasEating = lowHp = false;
         startMs = System.currentTimeMillis();
         tick = 0;
-        mover.stop(mc);
+        haltMove(mc);
         Mender.cancel(mc);
         on = true;
         phase = Phase.SCAN;
         say(mc, "§aBẮT ĐẦU ĐÀO§r vùng " + (x1 - x0 + 1) + "×" + (y1 - y0 + 1) + "×" + (z1 - z0 + 1) + " (X×Y×Z), từ tầng Y=" + y1 + " xuống Y=" + y0
-                + ". Cuốc: " + toolText() + ", đào quá vùng tối đa " + Config.digOvershoot + " block.");
+                + ". Di chuyển: " + (useB ? (Config.digBridge ? "Baritone (có bắc cầu)" : "Baritone") : "cơ bản (không có Baritone)")
+                + ", cuốc: " + toolText() + ", đào quá vùng tối đa " + Config.digOvershoot + " block.");
         return null;
     }
 
@@ -271,12 +244,20 @@ public final class Digger {
         boolean was = on;
         on = false;
         if (phase != Phase.DONE) phase = Phase.OFF;
-        mover.stop(mc);
+        haltMove(mc);
+        if (bConf) { BaritoneLink.restore(); bConf = false; }
+        useB = false;
         Mender.cancel(mc);
         AutoEat.reset(mc);
         if (mc.interactionManager != null) mc.interactionManager.cancelBlockBreaking();
         if (mc.options != null) { mc.options.attackKey.setPressed(false); mc.options.useKey.setPressed(false); }
         if (was && msg != null) say(mc, msg);
+    }
+
+    /** Dừng mọi chuyển động đang điều khiển (Mover và Baritone). */
+    private static void haltMove(MinecraftClient mc) {
+        mover.stop(mc);
+        if (useB) BaritoneLink.cancel();
     }
 
     /** Dừng vì lý do an toàn (báo lý do + ghi vào HUD). */
@@ -508,7 +489,7 @@ public final class Digger {
     }
 
     private static void interrupt(MinecraftClient mc) {
-        if (phase == Phase.MOVE) mover.stop(mc);
+        if (phase == Phase.MOVE) haltMove(mc);
         if (mc.interactionManager != null) mc.interactionManager.cancelBlockBreaking();
         if (phase == Phase.MOVE || phase == Phase.AIM || phase == Phase.BREAK) phase = Phase.SELECT;
     }
@@ -540,7 +521,7 @@ public final class Digger {
         // đang sửa cúp bằng EXP
         if (Mender.active()) {
             interrupt(mc);
-            mover.stop(mc);
+            haltMove(mc);
             Mender.tick(mc);
             wasMending = true;
             why(Mender.status());
@@ -553,14 +534,15 @@ public final class Digger {
         // tự ăn
         if (AutoEat.tick(mc)) {
             interrupt(mc);
-            mover.stop(mc);
+            haltMove(mc);
             wasEating = true;
             why("Đang ăn");
             return;
         }
         wasEating = false;
 
-        if (phase != Phase.SCAN && phase != Phase.DONE) {
+        boolean bMoving = useB && phase == Phase.MOVE && !fineMove;   // Baritone có thể đang cầm block để bắc cầu – không đổi tay cầm lúc này
+        if (phase != Phase.SCAN && phase != Phase.DONE && !bMoving) {
             int t = ensureTool(mc);
             if (t != 0) { interrupt(mc); return; }
         }
@@ -634,7 +616,7 @@ public final class Digger {
         if (rem.isEmpty()) { setPhase(Phase.LAYER_CHECK); return; }
 
         BlockPos start = BlockPos.ofFloored(p.getX(), p.getY() + 0.05, p.getZ());
-        List<Nav.Node> nodes = new Nav(mc, null).reachable(start, 14, 900, System.nanoTime() + 6_000_000L);
+        List<Nav.Node> nodes = useB ? List.of() : new Nav(mc, null).reachable(start, 14, 900, System.nanoTime() + 6_000_000L);
 
         boolean last = remainingPatches(w, three) == 1;
         int tried = 0;
@@ -643,12 +625,20 @@ public final class Digger {
             BlockPos c = resolveCenter(w, grid, three);
             if (c == null) continue;
             tried++;
-            Stand s = findStand(mc, nodes, c, three, false);
-            if (s == null && last && k == pi) s = findStand(mc, nodes, c, three, true);
+            Stand s = useB ? findStandB(mc, c, three, false) : findStand(mc, nodes, c, three, false);
+            if (s == null && last && k == pi) s = useB ? findStandB(mc, c, three, true) : findStand(mc, nodes, c, three, true);
             if (s != null) { begin(mc, c, s, three); return; }
         }
 
-        // chưa có chỗ đứng hợp lệ: đi tới gần ô đầu tiên rồi thử lại
+        // chưa có chỗ đứng hợp lệ
+        if (useB) {   // Baritone tự đi nên không cần "đi gần": ô nào không có chỗ đứng thì ghi lỗi, xét ô khác
+            BlockPos gf = plan.get(pi);
+            BlockPos tg = resolveCenter(w, gf, three);
+            if (tg != null) fails.merge(tg.asLong(), 1, Integer::sum);
+            why("Không có chỗ đứng hợp lệ để đào ô " + gf.getX() + "," + gf.getZ() + " (bị chắn phía trên / quá xa nền)");
+            pi++;
+            return;
+        }
         BlockPos gridFirst = plan.get(pi);
         BlockPos target = resolveCenter(w, gridFirst, three);
         if (target == null) { fails.merge(gridFirst.asLong(), 3, Integer::sum); pi++; return; }
@@ -688,6 +678,37 @@ public final class Digger {
         return null;
     }
 
+    private static boolean passable(ClientWorld w, BlockPos q) {
+        BlockState st = w.getBlockState(q);
+        return st.getCollisionShape(w, q).isEmpty() && st.getFluidState().isEmpty();
+    }
+
+    /**
+     * Chỗ đứng khi dùng Baritone: bất kỳ ô nào quanh tâm đủ điều kiện ngắm (không cần nằm sẵn trong vùng đi bộ được).
+     * Ô có nền đặc được ưu tiên; ô không có nền chỉ dùng khi cho phép bắc cầu (Baritone tự đặt block làm nền).
+     */
+    private static Stand findStandB(MinecraftClient mc, BlockPos c, boolean three, boolean self) {
+        ClientWorld w = mc.world;
+        ClientPlayerEntity p = mc.player;
+        Stand best = null;
+        double bestCost = Double.MAX_VALUE;
+        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) {
+            int cd = Math.max(Math.abs(dx), Math.abs(dz));
+            if (self) { if (dx != 0 || dz != 0) continue; }
+            else if (cd < (three ? 2 : 1)) continue;
+            BlockPos f = new BlockPos(c.getX() + dx, layer + 1, c.getZ() + dz);
+            if (!passable(w, f) || !passable(w, f.up())) continue;
+            BlockPos floor = f.down();
+            BlockState fs = w.getBlockState(floor);
+            boolean solid = !fs.getCollisionShape(w, floor).isEmpty() && fs.getFluidState().isEmpty();
+            if (!solid && !(Config.digBridge && fs.isAir())) continue;
+            if (aimAt(w, p, Planner.eyeAt(f), c, three, self) == null) continue;
+            double cost = Math.hypot(p.getX() - (f.getX() + 0.5), p.getZ() - (f.getZ() + 0.5)) + Math.abs(p.getY() - f.getY()) * 2 + (solid ? 0 : 8);
+            if (cost < bestCost) { bestCost = cost; best = new Stand(f, List.of(), self); }
+        }
+        return best;
+    }
+
     /** {yaw, pitch} để tâm ngắm trúng mặt TRÊN của block c từ vị trí mắt eye; null nếu quá tầm / bị chắn / cúi chưa đủ sâu. */
     private static float[] aimAt(ClientWorld w, ClientPlayerEntity p, Vec3d eye, BlockPos c, boolean three, boolean self) {
         double cx = c.getX() + 0.5, cz = c.getZ() + 0.5;
@@ -712,7 +733,10 @@ public final class Digger {
         noStand = 0;
         snap = new ArrayList<>();
         for (BlockPos q : cells(c, three)) if (rem.contains(q.asLong())) snap.add(q);
-        mover.follow(s.path());
+        fineMove = false; bTries = 0;
+        if (useB) {
+            if (!BaritoneLink.goTo(s.node())) { useB = false; mover.follow(List.of(s.node())); }
+        } else mover.follow(s.path());
         aimTicks = breakTicks = verifyTicks = 0;
         why("");
         setPhase(Phase.MOVE);
@@ -720,20 +744,39 @@ public final class Digger {
 
     // ---------------------------------------------------------------- đi
     private static void moveStep(MinecraftClient mc) {
+        ClientPlayerEntity p = mc.player;
+        if (useB && !fineMove) {
+            BlockPos n = stand.node();
+            double hx = Math.abs(p.getX() - (n.getX() + 0.5)), hz = Math.abs(p.getZ() - (n.getZ() + 0.5));
+            boolean at = hx < 0.6 && hz < 0.6 && Math.abs(p.getY() - n.getY()) < 0.6 && p.isOnGround();
+            if (at) { BaritoneLink.cancel(); setPhase(Phase.AIM); return; }
+            why(BaritoneLink.busy() ? "Baritone đang đi / bắc cầu tới chỗ đứng" : "Baritone chưa đi tiếp – thử lại");
+            if (!BaritoneLink.busy() && phaseTicks > 10) {     // Baritone dừng mà chưa tới: thử lại vài lần rồi bỏ ô
+                if (++bTries > 3) { failMove(mc, "Baritone không tìm được đường tới chỗ đứng"); return; }
+                BaritoneLink.goTo(n);
+                phaseTicks = 0;
+            }
+            if (phaseTicks > 900) failMove(mc, "đi tới chỗ đứng quá lâu");
+            return;
+        }
         mover.tick(mc);
         if (mover.arrived()) {
             mover.stop(mc);
+            fineMove = false;
             if (approach) { approach = false; setPhase(Phase.SELECT); }
             else setPhase(Phase.AIM);
             return;
         }
-        if (mover.failed() || phaseTicks > 240) {
-            mover.stop(mc);
-            if (curC != null) fails.merge(curC.asLong(), 1, Integer::sum);
-            why("Không đi tới được chỗ đứng – chọn lại");
-            approach = false;
-            setPhase(Phase.SELECT);
-        }
+        if (mover.failed() || phaseTicks > 240) failMove(mc, "Không đi tới được chỗ đứng – chọn lại");
+    }
+
+    private static void failMove(MinecraftClient mc, String reason) {
+        haltMove(mc);
+        fineMove = false;
+        if (curC != null) fails.merge(curC.asLong(), 1, Integer::sum);
+        why(reason);
+        approach = false;
+        setPhase(Phase.SELECT);
     }
 
     // ---------------------------------------------------------------- ngắm
@@ -746,7 +789,7 @@ public final class Digger {
         double hx = Math.abs(p.getX() - (n.getX() + 0.5)), hz = Math.abs(p.getZ() - (n.getZ() + 0.5));
         if (hx > 0.45 || hz > 0.45 || p.getY() - n.getY() > 0.3 || p.getY() - n.getY() < -0.3) {   // trượt khỏi chỗ đứng
             if (phaseTicks > 30) { fails.merge(curC.asLong(), 1, Integer::sum); setPhase(Phase.SELECT); return; }
-            if (phaseTicks == 1) { mover.follow(List.of(n)); setPhase(Phase.MOVE); }
+            if (phaseTicks == 1) { mover.follow(List.of(n)); fineMove = true; setPhase(Phase.MOVE); }
             return;
         }
         float[] r = aimAt(w, p, p.getEyePos(), curC, three, stand.self());
@@ -822,14 +865,14 @@ public final class Digger {
         fails.remove(curC.asLong());
         why("");
 
-        if (Config.digToolMode == 0 && !toolKnown && three && snap.size() >= 5) {   // tự nhận biết cuốc có phá 3x3 thật không
+        if (!toolKnown && three && snap.size() >= 5) {   // tự nhận biết cuốc có phá 3x3 thật không
             adBreaks++; adExpected += snap.size(); adCleared += cleared;
             if (adBreaks >= 4) {
                 if (adCleared < adBreaks * 1.6) {
                     autoThree = false;
                     plan = makePlan(w, false);
                     pi = 0;
-                    say(mc, "§eCuốc này chỉ phá ~1 block mỗi lần§r (" + adCleared + " block / " + adBreaks + " lần) → chuyển sang đào từng block (1x1). Muốn ép 3x3 hãy chỉnh 'Cuốc' trong menu.");
+                    say(mc, "§eCuốc này chỉ phá ~1 block mỗi lần§r (" + adCleared + " block / " + adBreaks + " lần) → chuyển sang đào từng block (1x1).");
                 } else {
                     toolKnown = true;
                     say(mc, "Đã nhận ra cuốc 3x3: trung bình §b" + String.format(Locale.ROOT, "%.1f", adCleared / (double) adBreaks) + "§r block / lần.");
@@ -890,7 +933,9 @@ public final class Digger {
         on = false;
         phase = Phase.DONE;
         doneShow = 400;
-        mover.stop(mc);
+        haltMove(mc);
+        if (bConf) { BaritoneLink.restore(); bConf = false; }
+        useB = false;
         AutoEat.reset(mc);
         if (mc.interactionManager != null) mc.interactionManager.cancelBlockBreaking();
         long sec = (System.currentTimeMillis() - startMs) / 1000;
