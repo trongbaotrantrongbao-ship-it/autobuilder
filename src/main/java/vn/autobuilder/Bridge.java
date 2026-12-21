@@ -111,7 +111,7 @@ public final class Bridge {
         if (sel == Util.Sel.MISSING) { stop(mc, "§eHết block để bắc cầu."); return; }
 
         // luôn ngồi + đi lùi (quay lưng về hướng cầu) => mép chặn không cho rơi
-        float yaw = dir.getOpposite().asRotation();
+        float yaw = (float) Math.toDegrees(Math.atan2(dir.getOffsetX(), -dir.getOffsetZ()));   // quay lưng về hướng cầu: hướng nhìn = ngược `dir`
         Vec3d eye = p.getEyePos();
         BlockPos feet = BlockPos.ofFloored(p.getX(), p.getY() + 0.01, p.getZ());
         BlockPos sup = feet.down();
