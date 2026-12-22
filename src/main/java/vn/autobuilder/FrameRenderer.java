@@ -22,7 +22,8 @@ public final class FrameRenderer {
         boolean menu = mc.currentScreen instanceof MenuScreen;
         boolean frame = Config.showFrame || menu;
         int[] dbox = Config.digRenderBox ? (Digger.activeBox() != null ? Digger.activeBox() : Digger.regionFromConfig(mc)) : null;
-        if (!frame && !Config.showWrong && dbox == null) return;
+        boolean esp = Config.radarOn && Config.radarEsp && Radar.inRangeCount() > 0;
+        if (!frame && !Config.showWrong && dbox == null && !esp) return;
 
         Vec3d cam = mc.gameRenderer.getCamera().getCameraPos();
         VertexConsumer vc = ctx.consumers().getBuffer(RenderLayers.lines());
@@ -43,6 +44,12 @@ public final class FrameRenderer {
             }
         }
         if (dbox != null) digBox(vc, e, cam, dbox);
+        if (esp) {
+            for (var pl : Radar.nearby(mc)) {
+                var bb = pl.getBoundingBox();
+                box(vc, e, cam, bb.minX, bb.minY, bb.minZ, bb.maxX, bb.maxY, bb.maxZ, pl.isInvisible() ? 0xFFFF2D2D : 0xFFFFC857, pl.isInvisible() ? 3f : 2f);
+            }
+        }
         if (!frame) return;
 
         int[] b = Region.bounds(mc);

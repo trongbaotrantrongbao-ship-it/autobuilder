@@ -25,6 +25,7 @@ public final class AliceHud {
     public static void render(DrawContext c) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (!Config.showHud || mc.player == null || mc.options.hudHidden || mc.currentScreen instanceof MenuScreen) return;
+        Radar.renderHud(c, mc);
         if (Digger.hudVisible()) { renderDig(c, mc); return; }
         Builder.HudData h = AutoBuilderMod.BUILDER.hud;
         if (!h.visible) return;

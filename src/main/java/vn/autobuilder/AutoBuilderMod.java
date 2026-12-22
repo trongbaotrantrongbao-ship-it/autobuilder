@@ -54,6 +54,7 @@ public class AutoBuilderMod implements ClientModInitializer {
             while (digResetKey.wasPressed()) Digger.clearCorners(mc);
             while (bridgeKey.wasPressed()) Bridge.toggle(mc);
             Spoofer.flush(mc);
+            Radar.tick(mc);
             Digger.tick(mc);
             Bridge.tick(mc);
             BUILDER.onTick(mc);
@@ -64,6 +65,7 @@ public class AutoBuilderMod implements ClientModInitializer {
                         .then(ClientCommandManager.literal("start").executes(c -> { toggleOn(MinecraftClient.getInstance()); return 1; }))
                         .then(ClientCommandManager.literal("pause").executes(c -> { BUILDER.setPaused(MinecraftClient.getInstance(), !BUILDER.paused); return 1; }))
                         .then(ClientCommandManager.literal("printer").executes(c -> { MinecraftClient m = MinecraftClient.getInstance(); BUILDER.setPrinter(m, !BUILDER.printerOn); return 1; }))
+                        .then(ClientCommandManager.literal("radar").executes(c -> { Radar.dump(MinecraftClient.getInstance()); return 1; }))
                         .then(ClientCommandManager.literal("bridge").executes(c -> { Bridge.toggle(MinecraftClient.getInstance()); return 1; }))
                         .then(ClientCommandManager.literal("dig")
                                 .then(ClientCommandManager.literal("start").executes(c -> { Digger.toggle(MinecraftClient.getInstance()); return 1; }))

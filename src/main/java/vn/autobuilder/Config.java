@@ -73,6 +73,8 @@ public final class Config {
     // ---- Đào base (Auto Base Mining): cuốc 3x3, từ tầng trên xuống tầng dưới
     public static boolean digHasC1 = false, digHasC2 = false;
     public static int digC1X, digC1Y, digC1Z, digC2X, digC2Y, digC2Z;
+    public static boolean radarOn = true;          // quét người chơi (kể cả tàng hình) trong vùng tải được
+    public static boolean radarChat = true, radarSound = true, radarHud = true, radarEsp = true, radarLog = true;
     public static boolean digBaritone = true;      // dùng Baritone (đã nhúng sẵn) để đi tới chỗ đứng
     public static boolean digBridge = true;        // bắc cầu bằng module Bắc cầu của mod (ngồi, đặt block vào mặt bên mép) khi chỗ đứng cách xa / không có nền
     public static int digOvershoot = 1;            // tối đa được đào lố ra ngoài vùng bao nhiêu block (0 hoặc 1)

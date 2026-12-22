@@ -30,7 +30,7 @@ public class MenuScreen extends Screen {
     private static final int RED       = 0xFFFF5C5C;
     private static final int AMBER     = 0xFFFFB84D;
 
-    private static final String[] TABS = {"Điều khiển", "Tốc độ", "Kho rương", "Tùy chọn", "Phạm vi", "Vật liệu", "Printer", "Đào", "Đào·Cài đặt", "Bắc cầu"};
+    private static final String[] TABS = {"Điều khiển", "Tốc độ", "Kho rương", "Tùy chọn", "Phạm vi", "Vật liệu", "Printer", "Đào", "Đào·Cài đặt", "Bắc cầu", "Radar"};
 
     private static final class Hit {
         int x, y, w, h;
@@ -100,15 +100,15 @@ public class MenuScreen extends Screen {
         c.fill(px, py + 25, px + sbw, py + ph, PANEL);
         c.fill(px + sbw, py + 25, px + sbw + 1, py + ph, BORDER);
         for (int i = 0; i < TABS.length; i++) {
-            int ty = py + 30 + i * 22;
+            int ty = py + 30 + i * 20;
             boolean sel = tab == i;
-            Hit h = hit(px + 5, ty, sbw - 10, 19);
+            Hit h = hit(px + 5, ty, sbw - 10, 17);
             final int idx = i;
             h.click = () -> { tab = idx; quoteScroll = 0; };
             boolean hov = h.in(mx, my);
             c.fill(h.x, h.y, h.x + h.w, h.y + h.h, sel ? ACCENT : (hov ? PANEL_HI : PANEL));
             if (sel) c.fill(h.x, h.y, h.x + 2, h.y + h.h, 0xFFFFFFFF);
-            c.drawTextWithShadow(textRenderer, TABS[i], h.x + 8, h.y + 6, sel ? 0xFFFFFFFF : TEXT);
+            c.drawTextWithShadow(textRenderer, TABS[i], h.x + 8, h.y + 5, sel ? 0xFFFFFFFF : TEXT);
         }
 
         int cx = px + sbw + 10, cy = py + 33, cw = pw - sbw - 20, ch = ph - 40;
@@ -122,6 +122,7 @@ public class MenuScreen extends Screen {
             case 7 -> tabDig(c, cx, cy, cw, ch);
             case 8 -> tabDigSettings(c, cx, cy, cw, ch);
             case 9 -> tabBridge(c, cx, cy, cw, ch);
+            case 10 -> tabRadar(c, cx, cy, cw, ch);
             default -> tabMaterials(c, cx, cy, cw, ch);
         }
 
@@ -264,6 +265,39 @@ public class MenuScreen extends Screen {
         } else {
             line(c, x, y, "Chọn 2 góc (như Excavator) rồi bấm bắt đầu – mod tự đi tới. Phím tắt: Controls > AutoBuilder.", MUTED);
         }
+    }
+
+    private int radarScroll;
+
+    private void tabRadar(DrawContext c, int x, int y, int w, int h) {
+        final int top = y;
+        int bw = (w - 8) / 2;
+        toggle(c, x, y, bw, "Bật radar", Config.radarOn, v -> Config.radarOn = v);
+        toggle(c, x + bw + 8, y, bw, "Báo chat", Config.radarChat, v -> Config.radarChat = v); y += 17;
+        toggle(c, x, y, bw, "Âm báo", Config.radarSound, v -> Config.radarSound = v);
+        toggle(c, x + bw + 8, y, bw, "Bảng HUD", Config.radarHud, v -> Config.radarHud = v); y += 17;
+        toggle(c, x, y, bw, "Khung ESP", Config.radarEsp, v -> Config.radarEsp = v);
+        toggle(c, x + bw + 8, y, bw, "Ghi file log", Config.radarLog, v -> Config.radarLog = v); y += 20;
+        java.util.List<Radar.Entry> list = Radar.list();
+        line(c, x, y, "Trong vùng: " + Radar.inRangeCount() + " · Đã ghi: " + list.size() + " · Quét: " + Radar.scannedCount(), TEXT);
+        button(c, x + w - 94, y - 3, 22, 14, "▲", PANEL_HI, true, () -> radarScroll = Math.max(0, radarScroll - 3));
+        button(c, x + w - 70, y - 3, 22, 14, "▼", PANEL_HI, true, () -> radarScroll += 3);
+        button(c, x + w - 44, y - 3, 44, 14, "Xóa", AMBER, true, () -> { Radar.clear(); radarScroll = 0; });
+        y += 16;
+        int rows = Math.min(12, Math.max(3, (h - (y - top) - 12) / 11));
+        radarScroll = Math.max(0, Math.min(radarScroll, Math.max(0, list.size() - rows)));
+        if (list.isEmpty()) line(c, x, y, "Chưa thấy ai. (Chỉ thấy người mà server gửi cho bạn.)", MUTED);
+        for (int i = 0; i < rows && radarScroll + i < list.size(); i++) {
+            Radar.Entry e = list.get(radarScroll + i);
+            String tag = (e.invisible ? " [TÀNG HÌNH]" : e.invisibleEver ? " [từng ẩn]" : "") + (e.listed ? "" : " [không có trong tab]");
+            String right = e.inRange ? (int) e.dist + "m · chunk " + ((int) Math.floor(e.x) >> 4) + "," + ((int) Math.floor(e.z) >> 4) : "rời " + Radar.ago(e.lastSeen) + " trước";
+            int rw = textRenderer.getWidth(right);
+            String left = textRenderer.trimToWidth((e.inRange ? "● " : "○ ") + e.name + tag, w - rw - 8);
+            line(c, x, y, left, e.invisible ? RED : e.inRange ? GREEN : MUTED);
+            line(c, x + w - rw, y, right, MUTED);
+            y += 11;
+        }
+        if (list.size() > rows) line(c, x, y, "Cuộn chuột để xem thêm (" + (radarScroll + 1) + "-" + Math.min(list.size(), radarScroll + rows) + "/" + list.size() + ")", MUTED);
     }
 
     private void tabBridge(DrawContext c, int x, int y, int w, int h) {
@@ -490,6 +524,7 @@ public class MenuScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double h, double v) {
         if (tab == 5) { quoteScroll -= (int) Math.signum(v) * 2; return true; }
+        if (tab == 10) { radarScroll -= (int) Math.signum(v) * 2; return true; }
         return super.mouseScrolled(mx, my, h, v);
     }
 
