@@ -74,7 +74,7 @@ public final class Config {
     public static boolean digHasC1 = false, digHasC2 = false;
     public static int digC1X, digC1Y, digC1Z, digC2X, digC2Y, digC2Z;
     public static boolean digBaritone = true;      // dùng Baritone (đã nhúng sẵn) để đi tới chỗ đứng
-    public static boolean digBridge = true;        // cho Baritone tự bắc cầu (đặt block) khi chỗ đứng không có nền
+    public static boolean digBridge = true;        // bắc cầu bằng module Bắc cầu của mod (ngồi, đặt block vào mặt bên mép) khi chỗ đứng cách xa / không có nền
     public static int digOvershoot = 1;            // tối đa được đào lố ra ngoài vùng bao nhiêu block (0 hoặc 1)
     public static double digReach = 4.0;           // tầm với khi đào (tối đa 4)
     public static int digMinPitch = 30;            // góc cúi tối thiểu (độ) khi cuốc 3x3: đứng gần, nhìn xuống để mặt phẳng 3x3 nằm ngang

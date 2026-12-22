@@ -287,8 +287,8 @@ public class MenuScreen extends Screen {
     private static final int[] LINE_COLORS = {0xFFE040FB, 0xFF00E5FF, 0xFF30D158, 0xFFFFD60A, 0xFFFF5C5C, 0xFFFFFFFF};
 
     private void tabDigSettings(DrawContext c, int x, int y, int w, int h) {
-        toggle(c, x, y, w, "Dùng Baritone để đi tới chỗ đứng", Config.digBaritone, v -> Config.digBaritone = v); y += 18;
-        toggle(c, x, y, w, "Tự bắc cầu khi chỗ đứng không có nền", Config.digBridge, v -> Config.digBridge = v); y += 22;
+        toggle(c, x, y, w, "Dùng Baritone để đi bộ (lỗi thì tự đi bộ của mod)", Config.digBaritone, v -> Config.digBaritone = v); y += 18;
+        toggle(c, x, y, w, "Tự bắc cầu (của mod) khi chỗ đứng cách xa / không có nền", Config.digBridge, v -> Config.digBridge = v); y += 22;
         slider(c, x, y, w, "Được đào quá vùng tối đa", 0, 1, Config.digOvershoot, Config.digOvershoot + " block", v -> Config.digOvershoot = (int) Math.round(v)); y += 24;
         slider(c, x, y, w, "Độ bền tối thiểu (dừng để sửa / đổi cúp)", 0, 200, Config.digDurability, String.valueOf(Config.digDurability), v -> Config.digDurability = (int) Math.round(v)); y += 24;
         toggle(c, x, y, w, "Tự sửa cúp bằng chai EXP (Mending)", Config.digMend, v -> Config.digMend = v); y += 18;
