@@ -4,7 +4,6 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 
@@ -114,7 +113,7 @@ public final class Radar {
                     + " – cách §b" + (int) e.dist + "§r block, " + where), false);
         }
         if (Config.radarSound) {
-            try { mc.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(), e.invisible ? 0.6f : 1.2f)); } catch (Throwable ignored) { }
+            try { mc.player.playSound(SoundEvents.BLOCK_NOTE_BLOCK_PLING.value(), 1.0f, e.invisible ? 0.6f : 1.2f); } catch (Throwable ignored) { }
         }
         if (Config.radarLog) log(e, fresh, where);
     }
