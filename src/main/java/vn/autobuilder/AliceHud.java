@@ -100,7 +100,7 @@ public final class AliceHud {
         int[] b = Digger.activeBox();
         if (b != null) c.drawTextWithShadow(tr, "Vùng " + (b[3] - b[0] + 1) + "×" + (b[4] - b[1] + 1) + "×" + (b[5] - b[2] + 1) + "  ·  Cuốc " + Digger.toolText(), x + 6, cy, MUTED);
         cy += 11;
-        c.drawTextWithShadow(tr, "Tầng Y=" + Digger.hudLayer() + "  (" + Math.min(Digger.layersTotal(), Digger.layersDone() + 1) + "/" + Digger.layersTotal() + ")", x + 6, cy, TEXT); cy += 13;
+        c.drawTextWithShadow(tr, Digger.bandText(), x + 6, cy, TEXT); cy += 13;
         int total = Digger.totalBlocks(), left = Digger.remainingBlocks(), doneN = Math.max(0, total - left);
         int pct = total <= 0 ? 0 : (int) Math.min(100, doneN * 100L / total);
         c.drawTextWithShadow(tr, "Tiến độ", x + 6, cy, TEXT);

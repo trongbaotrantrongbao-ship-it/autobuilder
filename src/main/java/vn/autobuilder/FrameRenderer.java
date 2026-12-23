@@ -73,17 +73,14 @@ public final class FrameRenderer {
         sc = (sideA & 0xFF000000) | (Config.digSideColor & 0xFFFFFF);
         if (mode != 0) box(vc, e, cam, b[0], b[1], b[2], b[3] + 1, b[4] + 1, b[5] + 1, lc, 2.5f);
         if (mode != 1) {
-            int ly = Digger.on ? Digger.hudLayer() : b[4];
+            int ly = Digger.on ? Math.min(b[4], Digger.hudLayer() + 1) : b[4];
             double y = ly + 1.0;
             int step = Math.max(1, Math.max(b[3] - b[0], b[5] - b[2]) / 60);
             for (int x = b[0]; x <= b[3] + 1; x += step) line(vc, e, cam, x, y, b[2], x, y, b[5] + 1, sc, 1f);
             for (int z = b[2]; z <= b[5] + 1; z += step) line(vc, e, cam, b[0], y, z, b[3] + 1, y, z, sc, 1f);
         }
-        BlockPos cp = Digger.currentPatch();
-        if (cp != null) {
-            int r = Digger.threeByThree() ? 1 : 0;
-            box(vc, e, cam, cp.getX() - r, cp.getY(), cp.getZ() - r, cp.getX() + r + 1, cp.getY() + 1, cp.getZ() + r + 1, 0xFF30D158, 3f);
-        }
+        int[] pb = Digger.currentPatchBox();
+        if (pb != null) box(vc, e, cam, pb[0], pb[1], pb[2], pb[3] + 1, pb[4] + 1, pb[5] + 1, 0xFF30D158, 3f);
     }
 
     private static void box(VertexConsumer vc, MatrixStack.Entry e, Vec3d cam,
