@@ -93,7 +93,7 @@ public final class Digger {
     public static boolean hudVisible() { return on || doneShow > 0; }
     public static int hudLayer() { return layer; }
     public static int layersDone() { return Math.max(0, y1 - Math.min(y1, layer + 1)); }
-    public static String bandText() { return "Dải Y=" + Math.min(y1, layer + 1) + "→" + Math.max(y0, layer - 1) + "  (" + Math.min(bandCenters.size(), bandIdx + 1) + "/" + bandCenters.size() + ")"; }
+    public static String bandText() { return "Tầng " + (Math.min(bandCenters.size(), bandIdx + 1)) + "/" + bandCenters.size() + "  Y=" + Math.min(y1, layer + 1) + "→" + Math.max(y0, layer - 1); }
     public static int layersTotal() { return y1 - y0 + 1; }
     public static int remainingBlocks() { return on || phase == Phase.DONE ? rem.size() + belowTotal : 0; }
     public static int totalBlocks() { return totalStart; }
@@ -349,6 +349,18 @@ public final class Digger {
         return r;
     }
 
+    /** Tầng = 3 hàng, chia từ TRÊN xuống: số tầng = ceil(cao/3); tầng cuối (dưới cùng) có thể chỉ 1-2 hàng, không bỏ sót hàng nào.
+     *  Tâm 3x3 của tầng cuối dời lên để mặt phẳng 3x3 chồng vào hàng đã đào xong (không đào quá đáy vùng). */
+    private static List<Integer> tierCenters() {
+        List<Integer> r = new ArrayList<>();
+        int len = y1 - y0 + 1;
+        if (len < 3) { r.add(y0 + len / 2); return r; }
+        int c = y1 - 1;
+        r.add(c);
+        while (c - 1 > y0) { c = Math.max(c - 3, y0 + 1); r.add(c); }
+        return r;
+    }
+
     private static void noteSkip(int reason) {
         if (reason == 1) skipProtected++; else if (reason == 2) skipLiquid++; else skipOther++;
     }
@@ -478,6 +490,11 @@ public final class Digger {
         belowTotal = 0;
         for (int y = y0; y < Math.max(y0, cy - 1); y++) belowTotal += layerCount[y - y0];
         fillRem(mc.world);
+        if (rem.isEmpty()) {                                  // tầng đã xong sẵn (chạy lại sau khi bị ngắt): bỏ qua, không đi lại, không đào lặp
+            say(mc, "Tầng " + (bandIdx + 1) + "/" + bandCenters.size() + " đã sạch – chuyển tầng.");
+            nextLayer(mc);
+            return;
+        }
         BlockPos pp = mc.player.getBlockPos();
         int dep = depthAxis == Direction.Axis.Z ? pp.getZ() : pp.getX(), lat = depthAxis == Direction.Axis.Z ? pp.getX() : pp.getZ();
         dd = Math.abs(dep - dlo) <= Math.abs(dep - dhi) ? 1 : -1;
@@ -678,8 +695,7 @@ public final class Digger {
         // trục sâu = trục người chơi đang nhìn; các dải 3 tầng đi từ trên xuống (dải cuối chồng lên dải trên nếu chiều cao không chia hết cho 3)
         depthAxis = mc.player.getHorizontalFacing().getAxis() == Direction.Axis.X ? Direction.Axis.X : Direction.Axis.Z;
         if (depthAxis == Direction.Axis.Z) { dlo = z0; dhi = z1; llo = x0; lhi = x1; } else { dlo = x0; dhi = x1; llo = z0; lhi = z1; }
-        bandCenters = new ArrayList<>(axis(y0, y1, true));
-        Collections.reverse(bandCenters);
+        bandCenters = tierCenters();
         bandIdx = 0;
         startLayer(mc, bandCenters.get(0));
     }
