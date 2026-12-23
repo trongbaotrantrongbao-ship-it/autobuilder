@@ -58,6 +58,9 @@ public final class Digger {
     private static Direction depthDir = Direction.SOUTH, latDir = Direction.EAST, curF;
     private static List<Integer> bandCenters = new ArrayList<>();
     private static boolean moveOnly;
+    private static final Set<Long> badStand = new HashSet<>();   // chỗ đứng đã đi thử mà kẹt: không chọn lại tới khi có tiến triển
+    private static BlockPos bGoal;                                 // đích của Baritone (null = đang đi bằng Mover)
+    private static double bpx, bpz;
     private static final Map<Long, Integer> fails = new HashMap<>();
 
     // ---- việc đang làm
@@ -236,13 +239,14 @@ public final class Digger {
         layerCount = new int[y1 - y0 + 1];
         scanLayer = y1;
         totalStart = 0;
-        rem.clear(); skipped.clear(); plan = new ArrayList<>(); fails.clear();
+        rem.clear(); skipped.clear(); plan = new ArrayList<>(); fails.clear(); badStand.clear(); bGoal = null;
         skippedTotal = skipProtected = skipLiquid = skipOther = 0;
         doneBlocks = breaks = 0; adBreaks = adExpected = adCleared = 0; toolKnown = false; autoThree = true;
         bps = 0; rate.clear(); lastPct = -1; doneShow = 0; why = ""; replans = 0; noStand = 0; resumeAt = 0;
         approach = false; fineMove = false; moverFallback = false; moveOnly = false; stage = 0; bTries = 0; descendTo = Integer.MIN_VALUE; descFail = 0; bandIdx = 0; bandCenters = new ArrayList<>(); curF = null; curC = null; stand = null; wasMending = wasEating = lowHp = false;
         startMs = System.currentTimeMillis();
         tick = 0;
+        try { if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("meteor-client")) say(mc, "§eMẹo: tắt Freecam / Free Look của Meteor khi đang đào (chúng chặn di chuyển và xoay đầu của nhân vật)."); } catch (Throwable ignored) { }
         haltMove(mc);
         Mender.cancel(mc);
         on = true;
@@ -271,6 +275,7 @@ public final class Digger {
     private static void haltMove(MinecraftClient mc) {
         mover.stop(mc);
         Bridge.endAuto(mc);
+        bGoal = null;
         if (useB) BaritoneLink.cancel();
     }
 
@@ -376,22 +381,6 @@ public final class Digger {
         return l;
     }
 
-    /** Tâm thật để cuốc cho tâm dự kiến c: tâm phải là block còn đào được; nếu không thì chọn tâm khác trong mặt phẳng 3x3 quanh nó. */
-    private static BlockPos resolveCenter(ClientWorld w, BlockPos c, Direction f, boolean three, boolean self) {
-        if (useful(c, f, three, self) == 0) return null;
-        if (rem.contains(c.asLong()) && fails.getOrDefault(c.asLong(), 0) < 3 && allowedCenter(c, f, three, self) && blockReason(w, c, f, three, self) == 0) return c;
-        if (!three) return null;
-        BlockPos best = null;
-        int bu = 0;
-        for (BlockPos sh : shifts(f, self)) {
-            BlockPos a = c.add(sh);
-            if (!rem.contains(a.asLong()) || fails.getOrDefault(a.asLong(), 0) >= 3 || !allowedCenter(a, f, true, self) || blockReason(w, a, f, true, self) != 0) continue;
-            int u = useful(a, f, true, self);
-            if (u > bu) { bu = u; best = a; }
-        }
-        return best;
-    }
-
     // ---- hình học của dải (3 tầng) đang đào
     private static BlockPos mk(int lat, int y, int dep) {
         return depthAxis == Direction.Axis.Z ? new BlockPos(lat, y, dep) : new BlockPos(dep, y, lat);
@@ -401,36 +390,6 @@ public final class Digger {
         List<Integer> r = new ArrayList<>();
         if (asc) for (int i = lo; i <= hi; i++) r.add(i); else for (int i = hi; i >= lo; i--) r.add(i);
         return r;
-    }
-
-    /**
-     * Kế hoạch của một dải: (1) "đường hầm đầu" chạy dọc trục ngang, mỗi lần đào 1 mặt phẳng đứng 3x3 (bức tường 3x3) – bắt đầu
-     * từ hố 3x3x3 đào ngay góc; (2) các mặt phẳng đứng 3x3 tiến dần theo trục sâu, mỗi hàng đi hình rắn, luôn đứng sau mặt phẳng
-     * vừa đào xong (chỗ đã trống) và nhìn ngang vào block GIỮA.
-     */
-    private static List<P> makePlan(ClientWorld w, boolean three) {
-        List<P> out = new ArrayList<>();
-        int cy = layer;
-        List<Integer> rows = new ArrayList<>();
-        for (int y = Math.min(y1, cy + 1); y >= Math.max(y0, cy - 1); y--) rows.add(y);
-        // --- đường hầm đầu
-        for (int u : range(llo, lhi, ld > 0)) {
-            if (three) out.add(new P(mk(u, cy, hdc), latDir, false));
-            else for (int dep : range(Math.max(dlo, hdc - 1), Math.min(dhi, hdc + 1), true)) for (int row : rows) out.add(new P(mk(u, row, dep), latDir, false));
-        }
-        // --- các mặt phẳng chính
-        List<Integer> lats = axis(llo, lhi, three);
-        boolean desc = ld > 0;                                  // sau đường hầm đầu đang ở đầu xa => hàng đầu đi ngược lại
-        for (int t = dd > 0 ? hdc + 2 : hdc - 2; t >= dlo && t <= dhi; t += dd) {
-            List<Integer> order = new ArrayList<>(three ? lats : range(llo, lhi, true));
-            if (desc) Collections.reverse(order);
-            desc = !desc;
-            for (int lc : order) {
-                if (three) out.add(new P(mk(lc, cy, t), depthDir, false));
-                else for (int row : rows) out.add(new P(mk(lc, row, t), depthDir, false));
-            }
-        }
-        return out;
     }
 
     /** Kế hoạch bù cho các block còn sót: mỗi block chọn tâm 3x3 tốt nhất; hướng nhìn thử cả 4 hướng ngang khi chọn chỗ đứng. */
@@ -486,6 +445,7 @@ public final class Digger {
         layer = cy;
         skipped.clear();
         fails.clear();
+        badStand.clear();
         replans = 0;
         belowTotal = 0;
         for (int y = y0; y < Math.max(y0, cy - 1); y++) belowTotal += layerCount[y - y0];
@@ -496,7 +456,8 @@ public final class Digger {
             return;
         }
         BlockPos pp = mc.player.getBlockPos();
-        int dep = depthAxis == Direction.Axis.Z ? pp.getZ() : pp.getX(), lat = depthAxis == Direction.Axis.Z ? pp.getX() : pp.getZ();
+        int ecx = Config.digEntryC2 ? Config.digC2X : Config.digC1X, ecz = Config.digEntryC2 ? Config.digC2Z : Config.digC1Z;   // góc bạn chọn (khối đánh dấu): luôn xuống từ đây
+        int dep = depthAxis == Direction.Axis.Z ? ecz : ecx, lat = depthAxis == Direction.Axis.Z ? ecx : ecz;
         dd = Math.abs(dep - dlo) <= Math.abs(dep - dhi) ? 1 : -1;
         ld = Math.abs(lat - llo) <= Math.abs(lat - lhi) ? 1 : -1;
         int dlen = dhi - dlo + 1;
@@ -509,8 +470,11 @@ public final class Digger {
         BlockPos corner = mk(lcorner, 0, hdc);
         cornerX = corner.getX(); cornerZ = corner.getZ();
         descendTo = Math.max(y0, cy - 1);
+        boolean shaftOpen = true;                              // hố ở góc đã đào sẵn (chạy lại giữa tầng): không đào lại
+        for (int y = Math.max(y0, cy - 1); y <= Math.min(y1, cy + 1); y++) if (needs(mc.world, new BlockPos(cornerX, y, cornerZ))) shaftOpen = false;
+        if (shaftOpen) descendTo = Integer.MIN_VALUE;
         descFail = 0;
-        plan = makePlan(mc.world, three);
+        plan = new ArrayList<>();
         pi = 0;
         noStand = 0;
         curC = null; stand = null; approach = false; moveOnly = false;
@@ -701,17 +665,6 @@ public final class Digger {
     }
 
     // ---------------------------------------------------------------- chọn ô + chỗ đứng
-    private static int remainingPatches(ClientWorld w, boolean three) {
-        int n = 0;
-        for (int k = pi; k < plan.size(); k++) { P it = plan.get(k); if (useful(it.c(), it.f(), three, false) > 0) n++; }
-        return n;
-    }
-
-    private static List<Direction> normals(P it) {
-        if (!it.any()) return List.of(it.f());
-        return List.of(depthDir, latDir, depthDir.getOpposite(), latDir.getOpposite());
-    }
-
     private static void selectStep(MinecraftClient mc) {
         ClientPlayerEntity p = mc.player;
         ClientWorld w = mc.world;
@@ -724,36 +677,102 @@ public final class Digger {
             else { descentStep(mc, feet, three); return; }
         }
 
-        while (pi < plan.size() && useful(plan.get(pi).c(), plan.get(pi).f(), three, false) == 0) pi++;
-        if (pi >= plan.size()) { setPhase(Phase.LAYER_CHECK); return; }
         if (rem.isEmpty()) { setPhase(Phase.LAYER_CHECK); return; }
 
         List<Nav.Node> nodes = new Nav(mc, null).reachable(feet, 14, 900, System.nanoTime() + 6_000_000L);
         Map<Long, Nav.Node> nmap = new HashMap<>();
         for (Nav.Node n : nodes) nmap.putIfAbsent(n.pos.asLong(), n);
 
-        int tried = 0;
-        for (int k = pi; k < plan.size() && tried < 10; k++) {
-            P it = plan.get(k);
-            boolean any = false;
-            for (Direction f : normals(it)) {
-                BlockPos c = resolveCenter(w, it.c(), f, three, false);
-                if (c == null) continue;
-                any = true;
-                Stand s = findStand(mc, nodes, nmap, c, f, three);
-                if (s != null) { begin(mc, c, f, s, three); return; }
-            }
-            if (any) tried++;
-        }
+        // 1) đào ngay phần tường lộ ra gần nhất (đứng trong chỗ đã đào, nhìn ngang vào block giữa)
+        if (frontier(mc, nodes, three)) return;
 
-        // không ô nào có chỗ đứng hợp lệ: ghi lỗi ô đầu tiên rồi xét ô kế
-        P first = plan.get(pi);
-        for (Direction f : normals(first)) {
-            BlockPos tg = resolveCenter(w, first.c(), f, three, false);
-            if (tg != null) { fails.merge(tg.asLong(), 1, Integer::sum); break; }
+        // 2) chưa có tường nào lộ ra trong tầm đi bộ: đi tới gần block còn lại gần nhất
+        noStand++;
+        if (noStand > 40) { why("Không đào tiếp được từ chỗ tới được – kiểm tra lại tầng"); setPhase(Phase.LAYER_CHECK); return; }
+        BlockPos fp = idealStand(mc, feet);
+        if (fp != null && !fp.equals(feet) && p.isOnGround() && travelTo(mc, feet, fp, nodes, nmap)) return;
+        why("Chưa có ô nào đào được từ chỗ đứng này (" + rem.size() + " block còn lại)");
+    }
+
+    private record Cand(BlockPos c, Direction f, Nav.Node n, double score) {}
+
+    /** Mặt phẳng phá có chạm block còn cần đào nhưng KHÔNG thuộc tầng này (tầng dưới / đã bỏ qua) không. */
+    private static boolean hitsOtherTier(ClientWorld w, BlockPos c, Direction f, boolean three) {
+        for (BlockPos q : cells(c, f, three, false)) {
+            if (q.getX() < x0 || q.getX() > x1 || q.getY() < y0 || q.getY() > y1 || q.getZ() < z0 || q.getZ() > z1) continue;
+            if (!rem.contains(q.asLong()) && needs(w, q)) return true;
         }
-        why("Không có chỗ đứng hợp lệ (sau mặt phẳng vừa đào) để đào ô " + first.c().getX() + "," + first.c().getY() + "," + first.c().getZ());
-        pi++;
+        return false;
+    }
+
+    /**
+     * Chọn ô để đập: từ mỗi chỗ đứng đi bộ tới được, nhìn ngang 4 hướng, block GIỮA cách 1–3 ô còn cần đào. Ưu tiên mặt phẳng 3x3 vỡ nhiều block nhất, gần nhất.
+     */
+    private static boolean frontier(MinecraftClient mc, List<Nav.Node> nodes, boolean three) {
+        ClientWorld w = mc.world;
+        ClientPlayerEntity p = mc.player;
+        List<Cand> list = new ArrayList<>();
+        for (Nav.Node n : nodes) {
+            if (badStand.contains(n.pos.asLong())) continue;
+            for (Direction f : Direction.Type.HORIZONTAL) for (int k = 1; k <= 3; k++) for (int dyc = 0; dyc <= 2; dyc++) {
+                BlockPos c = n.pos.offset(f, k).up(dyc);
+                if (!rem.contains(c.asLong()) || fails.getOrDefault(c.asLong(), 0) >= 3) continue;
+                int u = useful(c, f, three, false);
+                list.add(new Cand(c, f, n, u * 4.0 - n.cost * 0.35 - (k - 1) * 0.4 - dyc * 0.2));
+            }
+        }
+        if (list.isEmpty()) return false;
+        list.sort((a, b) -> Double.compare(b.score(), a.score()));
+        int tested = 0;
+        for (Cand cd : list) {
+            if (++tested > 60) break;
+            if (!allowedCenter(cd.c(), cd.f(), three, false) || blockReason(w, cd.c(), cd.f(), three, false) != 0 || hitsOtherTier(w, cd.c(), cd.f(), three)) continue;
+            if (aimAt(w, p, Planner.eyeAt(cd.n().pos), cd.c(), cd.f(), three, false) == null) continue;
+            Stand st = new Stand(cd.n().pos, cd.n().path(), false, null, false, cd.n().cost);
+            descFail = 0; noStand = 0;
+            begin(mc, cd.c(), cd.f(), st, three);
+            return true;
+        }
+        return false;
+    }
+
+    /** Ô đứng được (nền đặc) cách block còn lại gần nhất ≤ 3 ô, gần người nhất. */
+    private static BlockPos idealStand(MinecraftClient mc, BlockPos feet) {
+        BlockPos tb = null;
+        int td = Integer.MAX_VALUE;
+        for (long k : rem) {
+            BlockPos b = BlockPos.fromLong(k);
+            int d = Math.abs(b.getX() - feet.getX()) + Math.abs(b.getZ() - feet.getZ()) + 2 * Math.abs(b.getY() - feet.getY());
+            if (d < td) { td = d; tb = b; }
+        }
+        if (tb == null) return null;
+        Nav nav = new Nav(mc, null);
+        BlockPos best = null;
+        int bd = Integer.MAX_VALUE;
+        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) for (int dy = -2; dy <= 0; dy++) {
+            BlockPos fp = tb.add(dx, dy, dz);
+            if (badStand.contains(fp.asLong()) || !nav.standable(fp)) continue;
+            int d = Math.abs(fp.getX() - feet.getX()) + Math.abs(fp.getZ() - feet.getZ()) + 2 * Math.abs(fp.getY() - feet.getY()) + 2 * (Math.abs(dx) + Math.abs(dz));
+            if (d < bd) { bd = d; best = fp; }
+        }
+        return best;
+    }
+
+    /** Đi tới t (có thể rất xa): đi bộ/bắc cầu nếu trong tầm; không thì Baritone đi thẳng, còn không thì nhảy từng chặng gần t nhất. */
+    private static boolean travelTo(MinecraftClient mc, BlockPos feet, BlockPos t, List<Nav.Node> nodes, Map<Long, Nav.Node> nmap) {
+        ClientWorld w = mc.world;
+        Stand st = reach(w, nodes, nmap, t, false);
+        if (st != null) { beginMove(mc, st, null); return true; }
+        boolean bar = useB && new Nav(mc, null).standable(t);
+        Nav.Node bn = null;
+        int bd = Integer.MAX_VALUE, cur = Math.abs(feet.getX() - t.getX()) + Math.abs(feet.getZ() - t.getZ()) + 2 * Math.abs(feet.getY() - t.getY());
+        for (Nav.Node n : nodes) {
+            int d = Math.abs(n.pos.getX() - t.getX()) + Math.abs(n.pos.getZ() - t.getZ()) + 2 * Math.abs(n.pos.getY() - t.getY());
+            if (d < bd) { bd = d; bn = n; }
+        }
+        if (bn != null && bd < cur && !bn.pos.equals(feet)) { beginMove(mc, new Stand(bn.pos, bn.path(), false, null, false, 0), bar ? t : null); return true; }
+        if (bar) { beginMove(mc, new Stand(feet, List.of(), false, null, false, 0), t); return true; }
+        return false;
     }
 
     /** Xuống hàng đứng của dải: đi tới cột góc, rồi đào dưới chân (mặt phẳng ngang 3x3, nhìn xuống) và rơi xuống, lặp tới khi tới nơi. */
@@ -766,18 +785,7 @@ public final class Digger {
             Map<Long, Nav.Node> nmap = new HashMap<>();
             for (Nav.Node n : nodes) nmap.putIfAbsent(n.pos.asLong(), n);
             BlockPos t = new BlockPos(cornerX, feet.getY(), cornerZ);
-            Stand s = reach(w, nodes, nmap, t, false);
-            if (s == null) {                                   // chưa tới thẳng được: đi tới ô gần cột góc nhất rồi thử lại
-                Nav.Node bn = null;
-                int bd = Integer.MAX_VALUE, cur = Math.abs(feet.getX() - cornerX) + Math.abs(feet.getZ() - cornerZ);
-                for (Nav.Node n : nodes) {
-                    int d = Math.abs(n.pos.getX() - cornerX) + Math.abs(n.pos.getZ() - cornerZ) + 2 * Math.abs(n.pos.getY() - feet.getY());
-                    if (d < bd) { bd = d; bn = n; }
-                }
-                if (bn != null && bd < cur && !bn.pos.equals(feet)) s = new Stand(bn.pos, bn.path(), false, null, false, 0);
-            }
-            if (s == null || ++descFail > 20) { abort(mc, "không đi tới được góc bắt đầu của dải (" + cornerX + "," + cornerZ + ")"); return; }
-            beginMove(mc, s);
+            if (++descFail > 25 || !travelTo(mc, feet, t, nodes, nmap)) { abort(mc, "không đi tới được góc bắt đầu của tầng (" + cornerX + "," + cornerZ + ") – hãy tắt Freecam/Free Look của Meteor nếu đang bật"); }
             return;
         }
         if (!p.isOnGround()) { why("Đợi rơi xuống"); return; }
@@ -801,9 +809,9 @@ public final class Digger {
         return st.getCollisionShape(w, q).isEmpty() && st.getFluidState().isEmpty();
     }
 
-    /** Đi theo đường chữ L từ a tới b (cùng độ cao) có bắc cầu được không: thân/đầu thoáng, nền là block đặc hoặc ô trống đặt được. */
-    private static boolean routeOk(ClientWorld w, BlockPos a, BlockPos b, boolean xFirst) {
-        int x = a.getX(), z = a.getZ(), y = b.getY();
+    /** Đường chữ L từ a tới b (cùng độ cao): -1 = không đi được; ngược lại = số ô nền còn TRỐNG phải đặt block. */
+    private static int routeAir(ClientWorld w, BlockPos a, BlockPos b, boolean xFirst) {
+        int x = a.getX(), z = a.getZ(), y = b.getY(), air = 0;
         for (int phase = 0; phase < 2; phase++) {
             boolean doX = (phase == 0) == xFirst;
             int target = doX ? b.getX() : b.getZ();
@@ -811,16 +819,16 @@ public final class Digger {
             while (cur != target) {
                 cur += Integer.signum(target - cur);
                 BlockPos q = doX ? new BlockPos(cur, y, z) : new BlockPos(x, y, cur);
-                if (!passable(w, q) || !passable(w, q.up())) return false;
+                if (!passable(w, q) || !passable(w, q.up())) return -1;
                 BlockPos fl = q.down();
                 BlockState fs = w.getBlockState(fl);
                 boolean solid = !fs.getCollisionShape(w, fl).isEmpty() && fs.getFluidState().isEmpty();
-                if (!solid && !fs.isAir()) return false;
-                if (solid && Config.digProtect && (fs.hasBlockEntity() || Nav.redstoneish(fs))) { /* đứng lên được, không phá */ }
+                if (!solid && !fs.isAir()) return -1;
+                if (!solid) air++;
             }
             if (doX) x = cur; else z = cur;
         }
-        return true;
+        return air;
     }
 
     /** Cách tới được ô đứng f: đi bộ nếu nằm trong tập ô tới được, nếu không thì đi tới ô gần nhất rồi bắc cầu (tối đa 12 ô). null nếu không được. */
@@ -837,34 +845,10 @@ public final class Digger {
         }
         if (bn == null || bd > 12) return null;
         boolean xf = Math.abs(f.getX() - bn.pos.getX()) >= Math.abs(f.getZ() - bn.pos.getZ());
-        if (!routeOk(w, bn.pos, f, xf)) { xf = !xf; if (!routeOk(w, bn.pos, f, xf)) return null; }
+        int air = routeAir(w, bn.pos, f, xf);
+        if (air < 0) { xf = !xf; air = routeAir(w, bn.pos, f, xf); }
+        if (air <= 0) return null;                        // đường có nền đặc sẵn thì đi bộ (travel), chỉ bắc cầu khi thật sự có ô trống
         return new Stand(f, bn.path(), self, bn.pos, xf, bn.cost + bd * 3 + 20);
-    }
-
-    /**
-     * Chỗ đứng để đào tâm c theo hướng nhìn f: đứng SAU mặt phẳng (phía người chơi, chỗ vừa đào xong), cách 1–3 ô, lệch ngang tối đa 1,
-     * chân ở hàng dưới hoặc giữa, nhìn ngang vào mặt trước của c. Ưu tiên chỗ đi bộ tới được; không thì bắc cầu.
-     */
-    private static Stand findStand(MinecraftClient mc, List<Nav.Node> nodes, Map<Long, Nav.Node> nmap, BlockPos c, Direction f, boolean three) {
-        ClientWorld w = mc.world;
-        ClientPlayerEntity p = mc.player;
-        Direction side = f.rotateYClockwise();
-        Stand best = null;
-        double bestCost = Double.MAX_VALUE;
-        for (int k = 1; k <= 3; k++) for (int l = -1; l <= 1; l++) for (int dy = -1; dy <= 0; dy++) {
-            BlockPos fp = c.offset(f.getOpposite(), k).offset(side, l).add(0, dy, 0);
-            if (!passable(w, fp) || !passable(w, fp.up())) continue;
-            BlockPos floor = fp.down();
-            BlockState fs = w.getBlockState(floor);
-            boolean solid = !fs.getCollisionShape(w, floor).isEmpty() && fs.getFluidState().isEmpty();
-            if (!solid && !fs.isAir()) continue;
-            if (aimAt(w, p, Planner.eyeAt(fp), c, f, three, false) == null) continue;
-            Stand st = reach(w, nodes, nmap, fp, false);
-            if (st == null) continue;
-            double cost = st.cost() + k * 0.5 + Math.abs(l) * 0.3 + (dy == 0 ? 0.2 : 0) + (solid ? 0 : 8);
-            if (cost < bestCost) { bestCost = cost; best = new Stand(st.node(), st.path(), false, st.bridgeFrom(), st.xFirst(), cost); }
-        }
-        return best;
     }
 
     /**
@@ -908,25 +892,28 @@ public final class Digger {
         for (BlockPos q : cells(c, f, three, s.self())) if (rem.contains(q.asLong())) snap.add(q);
         aimTicks = breakTicks = verifyTicks = 0;
         why("");
-        if (s.self()) { fineMove = false; stage = 0; setPhase(Phase.AIM); return; }   // đã đứng sẵn tại chỗ (đào dưới chân)
-        startMove(mc, s);
+        if (s.self() || (s.path().isEmpty() && s.bridgeFrom() == null)) { fineMove = false; stage = 0; bGoal = null; setPhase(Phase.AIM); return; }   // đã đứng sẵn tại chỗ
+        startMove(mc, s, null);
     }
 
     /** Chỉ đi tới chỗ đứng s (không đào): dùng khi đi tới cột góc. */
-    private static void beginMove(MinecraftClient mc, Stand s) {
+    private static void beginMove(MinecraftClient mc, Stand s, BlockPos goal) {
         curC = null;
         stand = s;
         moveOnly = true;
-        why("Đi tới cột góc của dải");
-        startMove(mc, s);
+        why("Đang đi tới " + (goal != null ? goal : s.node()).toShortString());
+        startMove(mc, s, goal);
     }
 
-    private static void startMove(MinecraftClient mc, Stand s) {
-        fineMove = false; moverFallback = false; bTries = 0; stage = 0;
+    private static void startMove(MinecraftClient mc, Stand s, BlockPos travelGoal) {
+        fineMove = false; moverFallback = false; bTries = 0; stage = 0; bGoal = null;
         BlockPos wt = s.bridgeFrom() != null ? s.bridgeFrom() : s.node();
-        if (useB) {
-            if (!BaritoneLink.goTo(wt)) { useB = false; mover.follow(s.path()); }
-        } else mover.follow(s.path());
+        BlockPos g = travelGoal != null ? travelGoal : (s.path().size() > 12 ? wt : null);   // đoạn ngắn: Mover của mod; đoạn dài: Baritone
+        if (useB && g != null) {
+            if (BaritoneLink.goTo(g)) { bGoal = g; bpx = mc.player.getX(); bpz = mc.player.getZ(); }
+            else useB = false;
+        }
+        if (bGoal == null) mover.follow(s.path());
         setPhase(Phase.MOVE);
     }
 
@@ -941,23 +928,27 @@ public final class Digger {
             if (phaseTicks > 1200) failMove(mc, "bắc cầu quá lâu");
             return;
         }
-        BlockPos wt = fineMove ? stand.node() : (stand.bridgeFrom() != null ? stand.bridgeFrom() : stand.node());
-        if (useB && !fineMove && !moverFallback) {
-            double hx = Math.abs(p.getX() - (wt.getX() + 0.5)), hz = Math.abs(p.getZ() - (wt.getZ() + 0.5));
-            boolean at = hx < 0.6 && hz < 0.6 && Math.abs(p.getY() - wt.getY()) < 0.6 && p.isOnGround();
-            if (at) { BaritoneLink.cancel(); walkArrived(mc); return; }
-            why(BaritoneLink.busy() ? "Baritone đang đi tới chỗ đứng" : "Baritone không đi – chuyển sang đi bộ của mod");
-            if (!BaritoneLink.busy() && phaseTicks > 10) {   // Baritone không chạy: tự đi bằng đường của mod
+        if (bGoal != null && !fineMove && !moverFallback) {
+            double hx = Math.abs(p.getX() - (bGoal.getX() + 0.5)), hz = Math.abs(p.getZ() - (bGoal.getZ() + 0.5));
+            boolean at = hx < 0.6 && hz < 0.6 && Math.abs(p.getY() - bGoal.getY()) < 0.6 && p.isOnGround();
+            if (at) { BaritoneLink.cancel(); bGoal = null; walkArrived(mc); return; }
+            why((BaritoneLink.busy() ? "Baritone đang đi tới " : "Baritone không đi – đi bộ của mod tới ") + bGoal.toShortString());
+            boolean stuck = false;
+            if (phaseTicks % 80 == 0) {                          // Baritone báo bận nhưng đứng yên
+                stuck = Math.hypot(p.getX() - bpx, p.getZ() - bpz) < 0.4;
+                bpx = p.getX(); bpz = p.getZ();
+            }
+            if ((!BaritoneLink.busy() && phaseTicks > 10) || stuck) {
                 BaritoneLink.cancel();
                 moverFallback = true;
                 mover.follow(stand.path());
                 phaseTicks = 0;
-            } else if (phaseTicks > 600) failMove(mc, "đi tới chỗ đứng quá lâu");
+            } else if (phaseTicks > 1200) failMove(mc, "đi tới chỗ đứng quá lâu");
             return;
         }
         mover.tick(mc);
         if (mover.arrived()) { mover.stop(mc); walkArrived(mc); return; }
-        if (mover.failed() || phaseTicks > 240) failMove(mc, "Không đi tới được chỗ đứng – chọn lại");
+        if (mover.failed() || phaseTicks > 240) failMove(mc, "Không đi tới được " + stand.node().toShortString() + " – chọn chỗ khác");
     }
 
     /** Đi bộ xong: nếu còn đoạn phải bắc cầu thì chuyển sang bắc cầu, không thì ngắm. */
@@ -981,8 +972,10 @@ public final class Digger {
     private static void failMove(MinecraftClient mc, String reason) {
         haltMove(mc);
         fineMove = false; stage = 0;
-        if (moveOnly) descFail++;
+        if (moveOnly) noStand++;
+        else if (stand != null && !stand.self()) badStand.add(stand.node().asLong());
         moveOnly = false;
+        bGoal = null;
         if (curC != null) fails.merge(curC.asLong(), 1, Integer::sum);
         why(reason);
         approach = false;
@@ -1073,6 +1066,7 @@ public final class Digger {
         rate.addLast(new int[]{tick, cleared});
         breaks++;
         fails.remove(curC.asLong());
+        badStand.clear();
         why("");
 
         if (!toolKnown && three && snap.size() >= 5) {   // tự nhận biết cuốc có phá 3x3 thật không
@@ -1080,7 +1074,6 @@ public final class Digger {
             if (adBreaks >= 4) {
                 if (adCleared < adBreaks * 1.6) {
                     autoThree = false;
-                    plan = makePlan(w, false);
                     pi = 0;
                     say(mc, "§eCuốc này chỉ phá ~1 block mỗi lần§r (" + adCleared + " block / " + adBreaks + " lần) → chuyển sang đào từng block (1x1).");
                 } else {
@@ -1112,7 +1105,10 @@ public final class Digger {
         if (rem.isEmpty()) { nextLayer(mc); return; }
         if (replans >= Math.max(1, Config.layerRetries)) {
             skippedTotal += rem.size();
-            say(mc, "§eTầng Y=" + layer + ": bỏ qua " + rem.size() + " block không đào được§r (không tới được / bị từ chối).");
+            StringBuilder where = new StringBuilder();
+            int shown = 0;
+            for (long k : rem) { if (shown++ == 3) break; where.append(" [").append(BlockPos.fromLong(k).toShortString()).append(']'); }
+            say(mc, "§eTầng Y=" + layer + ": bỏ qua " + rem.size() + " block không đào được§r (không tới được / bị từ chối), ví dụ:" + where);
             rem.clear();
             nextLayer(mc);
             return;

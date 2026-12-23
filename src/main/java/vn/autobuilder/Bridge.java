@@ -149,9 +149,14 @@ public final class Bridge {
         if (auto) {   // đổi hướng theo đường chữ L tới đích
             BlockPos f = BlockPos.ofFloored(p.getX(), p.getY() + 0.01, p.getZ());
             int dx = goal.getX() - f.getX(), dz = goal.getZ() - f.getZ();
-            if (dx == 0 && dz == 0 && f.getY() == goal.getY()) { autoR = R.DONE; release(mc); return; }
+            if (dx == 0 && dz == 0) {
+                if (Math.abs(f.getY() - goal.getY()) > 1) { end(mc, "§eSai độ cao so với chỗ đứng – dừng bắc cầu."); return; }
+                if (p.isOnGround()) { autoR = R.DONE; release(mc); }
+                return;
+            }
             boolean useX = xFirst ? dx != 0 : dz == 0;
             Direction want = useX ? (dx > 0 ? Direction.EAST : Direction.WEST) : (dz > 0 ? Direction.SOUTH : Direction.NORTH);
+            if (want == dir.getOpposite()) { autoR = R.DONE; release(mc); return; }   // đã đi quá đích: coi như tới (Digger tự căn giữa), không quay đầu lại
             if (want != dir) { dir = want; origin = f; pending = null; cd = 0; idle = 0; }
         }
 

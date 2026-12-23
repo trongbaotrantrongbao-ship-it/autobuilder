@@ -76,6 +76,7 @@ public final class Config {
     public static boolean radarOn = true;          // quét người chơi (kể cả tàng hình) trong vùng tải được
     public static boolean radarChat = true, radarSound = true, radarHud = true, radarEsp = true, radarLog = true;
     public static boolean digBaritone = true;      // dùng Baritone (đã nhúng sẵn) để đi tới chỗ đứng
+    public static boolean digEntryC2 = false;      // tầng mới luôn xuống từ góc: false = Góc 1, true = Góc 2 (góc đánh dấu bằng khối kim cương)
     public static boolean digBridge = true;        // bắc cầu bằng module Bắc cầu của mod (ngồi, đặt block vào mặt bên mép) khi chỗ đứng cách xa / không có nền
     public static int digOvershoot = 1;            // tối đa được đào lố ra ngoài vùng bao nhiêu block (0 hoặc 1)
     public static double digReach = 4.0;           // tầm với khi đào (tối đa 4)
