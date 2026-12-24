@@ -75,6 +75,8 @@ public final class Config {
     public static int digC1X, digC1Y, digC1Z, digC2X, digC2Y, digC2Z;
     public static boolean radarOn = true;          // quét người chơi (kể cả tàng hình) trong vùng tải được
     public static boolean radarChat = true, radarSound = true, radarHud = true, radarEsp = true, radarLog = true;
+    public static boolean autoSprint = true;       // đi tới là tự chạy nhanh
+    public static boolean fullBright = true;       // sáng tối đa (nhìn đêm phía client)
     public static boolean digBaritone = true;      // dùng Baritone (đã nhúng sẵn) để đi tới chỗ đứng
     public static boolean digEntryC2 = false;      // tầng mới luôn xuống từ góc: false = Góc 1, true = Góc 2 (góc đánh dấu bằng khối kim cương)
     public static boolean digBridge = true;        // bắc cầu bằng module Bắc cầu của mod (ngồi, đặt block vào mặt bên mép) khi chỗ đứng cách xa / không có nền

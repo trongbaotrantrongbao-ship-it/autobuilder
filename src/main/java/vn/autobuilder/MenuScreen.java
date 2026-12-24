@@ -30,7 +30,7 @@ public class MenuScreen extends Screen {
     private static final int RED       = 0xFFFF5C5C;
     private static final int AMBER     = 0xFFFFB84D;
 
-    private static final String[] TABS = {"Điều khiển", "Tốc độ", "Kho rương", "Tùy chọn", "Phạm vi", "Vật liệu", "Printer", "Đào", "Đào·Cài đặt", "Bắc cầu", "Radar"};
+    private static final String[] TABS = {"Điều khiển", "Tốc độ", "Kho rương", "Tùy chọn", "Phạm vi", "Vật liệu", "Printer", "Đào", "Đào·Cài đặt", "Bắc cầu", "Radar", "Tiện ích"};
 
     private static final class Hit {
         int x, y, w, h;
@@ -99,16 +99,17 @@ public class MenuScreen extends Screen {
         int sbw = pw < 340 ? 70 : 92;
         c.fill(px, py + 25, px + sbw, py + ph, PANEL);
         c.fill(px + sbw, py + 25, px + sbw + 1, py + ph, BORDER);
+        int step = Math.min(20, (ph - 32) / TABS.length);
         for (int i = 0; i < TABS.length; i++) {
-            int ty = py + 30 + i * 20;
+            int ty = py + 30 + i * step;
             boolean sel = tab == i;
-            Hit h = hit(px + 5, ty, sbw - 10, 17);
+            Hit h = hit(px + 5, ty, sbw - 10, step - 2);
             final int idx = i;
             h.click = () -> { tab = idx; quoteScroll = 0; };
             boolean hov = h.in(mx, my);
             c.fill(h.x, h.y, h.x + h.w, h.y + h.h, sel ? ACCENT : (hov ? PANEL_HI : PANEL));
             if (sel) c.fill(h.x, h.y, h.x + 2, h.y + h.h, 0xFFFFFFFF);
-            c.drawTextWithShadow(textRenderer, TABS[i], h.x + 8, h.y + 5, sel ? 0xFFFFFFFF : TEXT);
+            c.drawTextWithShadow(textRenderer, TABS[i], h.x + 8, h.y + (h.h - 7) / 2, sel ? 0xFFFFFFFF : TEXT);
         }
 
         int cx = px + sbw + 10, cy = py + 33, cw = pw - sbw - 20, ch = ph - 40;
@@ -123,6 +124,7 @@ public class MenuScreen extends Screen {
             case 8 -> tabDigSettings(c, cx, cy, cw, ch);
             case 9 -> tabBridge(c, cx, cy, cw, ch);
             case 10 -> tabRadar(c, cx, cy, cw, ch);
+            case 11 -> tabExtras(c, cx, cy, cw, ch);
             default -> tabMaterials(c, cx, cy, cw, ch);
         }
 
@@ -319,6 +321,13 @@ public class MenuScreen extends Screen {
 
     private static final String[] SHAPES = {"Mặt (lưới)", "Viền", "Cả hai"};
     private static final int[] LINE_COLORS = {0xFFE040FB, 0xFF00E5FF, 0xFF30D158, 0xFFFFD60A, 0xFFFF5C5C, 0xFFFFFFFF};
+
+    private void tabExtras(DrawContext c, int x, int y, int w, int h) {
+        toggle(c, x, y, w, "Tự chạy nhanh khi đi tới", Config.autoSprint, v -> Config.autoSprint = v); y += 18;
+        toggle(c, x, y, w, "Sáng tối đa (Full Brightness)", Config.fullBright, v -> Config.fullBright = v); y += 24;
+        line(c, x, y, "Chạy nhanh tạm nghỉ khi đang đào / xây / bắc cầu.", MUTED); y += 11;
+        line(c, x, y, "Lệnh: /autobuilder sprint, /autobuilder bright", MUTED);
+    }
 
     private void tabDigSettings(DrawContext c, int x, int y, int w, int h) {
         toggle(c, x, y, w, "Dùng Baritone để đi bộ (lỗi thì tự đi bộ của mod)", Config.digBaritone, v -> Config.digBaritone = v); y += 18;
