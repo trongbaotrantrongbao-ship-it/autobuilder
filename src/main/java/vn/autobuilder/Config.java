@@ -75,6 +75,15 @@ public final class Config {
     public static int digC1X, digC1Y, digC1Z, digC2X, digC2Y, digC2Z;
     public static boolean radarOn = true;          // quét người chơi (kể cả tàng hình) trong vùng tải được
     public static boolean radarChat = true, radarSound = true, radarHud = true, radarEsp = true, radarLog = true;
+    public static int guiAccent = 0;               // ClickGui: màu nhấn
+    public static boolean guiCompact = false;      // ClickGui: 2 cột thay vì 3
+    public static boolean guiWaves = true;         // ClickGui: nền sóng
+    public static String guiFavorites = "";        // id module gắn sao, cách nhau dấu phẩy
+    public static String guiBinds = "";            // phím gán trong ClickGui: id=mã;id=mã
+    public static int testItem = 0;               // module Test: món mua (xem TestShop.Product)
+    public static int testAmount = 0;             // 0 = đầy kho
+    public static int testDelay = 4;              // số tick giữa 2 bước
+    public static boolean testAutoTotem = false;  // đang mở menu mà tay phụ trống: tự đưa totem vào
     public static boolean autoSprint = true;       // đi tới là tự chạy nhanh
     public static boolean fullBright = true;       // sáng tối đa (nhìn đêm phía client)
     public static boolean digBaritone = true;      // dùng Baritone (đã nhúng sẵn) để đi tới chỗ đứng
@@ -164,6 +173,8 @@ public final class Config {
         digMinHealth = Math.max(0, Math.min(19, digMinHealth));
         digShapeMode = Math.max(0, Math.min(2, digShapeMode));
         bridgeMax = Math.max(0, Math.min(500, bridgeMax));
+        testDelay = Math.max(0, Math.min(20, testDelay));
+        testAmount = Math.max(0, Math.min(2304, testAmount));
         swapHotbarSlot = Math.max(0, Math.min(8, swapHotbarSlot));
         reach = Math.max(2.5, Math.min(4.0, reach));
         fastRange = Math.max(1.0, Math.min(4.0, fastRange));

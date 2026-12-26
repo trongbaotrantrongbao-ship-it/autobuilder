@@ -55,6 +55,8 @@ public class AutoBuilderMod implements ClientModInitializer {
             while (bridgeKey.wasPressed()) Bridge.toggle(mc);
             Spoofer.flush(mc);
             Extras.tick(mc);
+            Binds.tick(mc);
+            TestShop.tick(mc);
             Radar.tick(mc);
             Digger.tick(mc);
             Bridge.tick(mc);
@@ -68,6 +70,7 @@ public class AutoBuilderMod implements ClientModInitializer {
                         .then(ClientCommandManager.literal("printer").executes(c -> { MinecraftClient m = MinecraftClient.getInstance(); BUILDER.setPrinter(m, !BUILDER.printerOn); return 1; }))
                         .then(ClientCommandManager.literal("sprint").executes(c -> { Config.autoSprint = !Config.autoSprint; Config.save(); Util.chat(MinecraftClient.getInstance(), "Tự chạy nhanh: " + (Config.autoSprint ? "§aBẬT" : "§cTẮT")); return 1; }))
                         .then(ClientCommandManager.literal("bright").executes(c -> { Config.fullBright = !Config.fullBright; Config.save(); Util.chat(MinecraftClient.getInstance(), "Sáng tối đa: " + (Config.fullBright ? "§aBẬT" : "§cTẮT")); return 1; }))
+                        .then(ClientCommandManager.literal("test").executes(c -> { TestShop.toggle(MinecraftClient.getInstance()); return 1; }))
                         .then(ClientCommandManager.literal("radar").executes(c -> { Radar.dump(MinecraftClient.getInstance()); return 1; }))
                         .then(ClientCommandManager.literal("bridge").executes(c -> { Bridge.toggle(MinecraftClient.getInstance()); return 1; }))
                         .then(ClientCommandManager.literal("dig")
